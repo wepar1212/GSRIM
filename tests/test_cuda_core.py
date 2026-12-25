@@ -28,7 +28,7 @@ extern "C" __global__ void check_bad_scattering(const double* nodes,const double
     const double* bad_table,const double* grid,double* out) {
     if(threadIdx.x==0){
         out[0]=theta_quadrature(100.,.2,.1,10.,nodes,bad_weights);
-        out[1]=theta_table(bad_table,grid,grid,4,4,1.,1.);
+        out[1]=theta_table(bad_table,grid,grid,10,10,1.,1.);
     }
 }
 '''
@@ -65,7 +65,7 @@ class CudaCoreTests(unittest.TestCase):
               np.float64(3.),np.float64(1.),np.int32(1),np.int32(0),np.float64(500.),
               np.int32(table),*material,self.nodes,(cp.full(64,np.nan) if bad_weights else self.weights),unused,logs,logs,np.int32(1),np.int32(1),
               e,se,tau,np.int32(3),record,hist,tracks,counts,lateral,spectra,np.int32(64),
-              np.int32(64),sputter,detail)
+              np.int32(64),sputter,detail,np.int32(0),unused)
         self.transport((1,),(1,),args)
         return record.get()[0],hist.get(),tracks.get()[0],int(counts.get()[0])
 
@@ -103,7 +103,7 @@ class CudaCoreTests(unittest.TestCase):
     def test_nan_scattering_is_not_clamped_to_a_valid_angle(self):
         cp=self.cp;out=cp.empty(2);weights=cp.full(64,np.nan)
         self.module.get_function('check_bad_scattering')((1,),(1,),
-            (self.nodes,weights,cp.full((4,4),np.nan),cp.asarray(np.linspace(np.log(.1),np.log(10),4)),out))
+            (self.nodes,weights,cp.full((10,10),np.nan),cp.asarray(np.linspace(np.log(.1),np.log(10),10)),out))
         self.assertTrue(np.isnan(out.get()).all())
 
     def test_final_permitted_step_can_finish_normally(self):

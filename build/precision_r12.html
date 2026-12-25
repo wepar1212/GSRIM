@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GSRIM · 低能与重离子输运验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#162d3b;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1140px;margin:auto;padding:20px 28px}header{background:#0e2939;color:#f5f9fa;border-bottom:5px solid #2c9088}
+header>div{padding-block:32px}header p{max-width:100%}header span{letter-spacing:3px;color:#90dccc;font-weight:600;font-size:13px}
+h1,h2,p{margin:6px 0}h1{font-size:clamp(24px,4vw,36px);font-weight:600;letter-spacing:1px}h2{font-size:21px}
+section{background:white;border:1px solid #d6e0e3;border-radius:9px;margin:18px 0;padding:22px}p{max-width:78ch}
+label,select,input,button{font:inherit}button,select,input{padding:6px 12px;background:white;color:inherit;border:1px solid #9aadb5;border-radius:6px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#12495b;color:white;border-color:#12495b}
+.controls,.heading,.links{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.heading{justify-content:space-between}
+.links{gap:22px;padding:10px 0}a{color:#075f76;text-underline-offset:4px}a:hover{color:#9e440b}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;margin:16px 0 8px;text-align:right}
+td,th{padding:8px 12px;border-bottom:1px solid #e2e9ed}th{background:#edf3f5;font-weight:600}td:first-child,th:first-child{text-align:left}
+small,.muted{color:#506773;font-size:14px}tr:hover{background:#f2faf9}.down{color:#006e62}.up{color:#a53d1c}
+.bar{display:grid;grid-template-columns:minmax(7em,auto) 1fr 7.5em;align-items:center;gap:14px;margin:10px 0}
+.line{height:12px;background:#eef1f3;border-radius:3px}i{display:block;height:100%;border-radius:3px;background:#718798}i.new{background:#088578}.bar b{text-align:right}
+#chart{margin:18px 0;background:#f7fafb;padding:13px;border-radius:6px}
+@media(max-width:660px){section{padding:14px}main,header>div{padding:14px}td,th{padding:7px 9px}body{font-size:14px}.bar{gap:5px;grid-template-columns:4em 1fr 6em}}
+</style>
+<header><div><span>GSRIM　/　REVISION 12　·　2026.12.21</span>
+<h1>低能阻止、重离子散射与化合物输运</h1>
+<p>13,924 对通过数值检查。极低能误差仍高，重离子射程和分布宽度存在退步。默认物理设置保留。</p></div></header>
+<main>
+<div class="links"><a href="projects/">106 份复现工程</a><a href="selected/matrix/matrix.csv">全元素覆盖 CSV</a><a href="moments.csv">散射积分 CSV</a><a href="profiles.csv">新增实验 CSV</a><a href="comparisons.csv">外机对照 CSV</a><a href="summary.json">原始统计</a></div>
+<section>
+<div class="heading"><h2>阻止本领的分组验证</h2><div class="controls">
+<button id="pub">按文献留出</button><button id="pair">按离子与靶材留出</button></div></div>
+<p>46,139 个开发观测。每篇文献先取点误差的中位数，再在文献间取中位数和 P90。验收目标分别为 5% 和 15%。原始标签全部计入，未剔除疑似单位异常的点。</p>
+<div id="cv" class="scroll"></div>
+<div class="heading"><label>查看 P90 变化　<select id="band"></select></label><span id="ci" class="muted"></span></div>
+<div id="chart"></div>
+<small>区间由 3,000 次配对文献重采样得到。区间跨零时，改善方向仍不确定。分区和模型经过开发集选择。</small></section>
+<section><div class="heading"><h2>化合物的电子阻止曲线</h2><label>离子与靶材　<select id="system"></select></label></div>
+<p>从 254 个组合中选择体系，再拖动能量滑块。统一使用 0.05 原子/Å³ 的合成密度。实际样品应按各自的密度和组分重新计算。</p>
+<div class="links"><span style="color:#7a4e88">┄ R11</span><span class="down">━ R12</span><span class="muted">底部色条为表覆盖区间</span><a href="projects/refined/">8 份加密网格工程</a><a href="compounds.csv">三个能量点的 GPU 记录</a><a href="compound-grid.csv">插值误差</a></div>
+<div style="overflow-x:auto"><svg id="curve" viewBox="0 0 880 266" style="display:block;width:100%;min-width:580px;font-size:13px" role="img" aria-label="电子阻止随每原子质量单位能量变化的双对数曲线"></svg></div>
+<label for="speed">当前能量　<strong id="now"></strong></label><input type="range" id="speed" min="0" max="256" step="1" value="91" style="width:100%;accent-color:#007568;padding:0">
+<div class="heading" aria-live="polite"><b id="change"></b><small id="origin"></small></div>
+<p class="muted">520,192 个网格外探针的最大插值误差从 35.11% 降至 0.020% 以内。建议对新化合物项目启用“加密阻止网格”。表覆盖标记只代表能区。</p></section>
+<section><h2>注入实验</h2>
+<p>50 keV ³He → UO₂ 的一维 Wasserstein 距离由室温 53.54、低温 28.92 nm 降至 47.39、22.77 nm。两组 ¹⁵N 金属靶回归的射程 P90 均约 23%。</p>
+<div class="heading"><h2>新增的六种实验条件</h2><label>实验与 TRIM 的种子　<select id="seed"><option>41421</option><option>76231</option></select></label></div>
+<div id="exp" class="scroll"></div>
+<small>模拟按停在靶内的主离子计算法向深度和标准差。SiC 为多晶，Si 晶片倾斜 7°。模拟采用静态非晶近似。宽度不含实验仪器和扩散的额外卷积。</small>
+</section>
+<section><h2>重离子散射的积分截断误差</h2>
+<p>在 12 种体系、每种 25 个能量点上，用高阶求积延伸到 96 倍屏蔽长度。下表只检查同一 ZBL 势下的积分一致性。</p>
+<div id="mom" class="scroll"></div></section>
+<section><div class="heading"><h2>外机 TRIM 对照</h2><div class="controls">
+<input aria-label="工况或元素" id="search" placeholder="工况或离子，如 Xe" size="17">
+<select id="filter" aria-label="显示工况"><option value="all">全部工况</option><option value="fail">未达标</option><option value="hit">达标</option><option value="diff">通过状态变化</option></select></div></div>
+<p>两轮同时达标由 5/34 降至 4/34。每组 10,000 条，G01 和 G02 比较透射能量，其余比较停留离子的深度。两轮共用同一组外机输出。</p>
+<p id="status" class="muted"></p><div id="cases" class="scroll"></div>
+<small>验收要求两侧有效样本各至少 1,000，均值偏差 ≤ 3%，宽度偏差 ≤ 5%，KS ≤ 0.05，三种去向率的最大偏差 ≤ 0.5 个百分点。点击编号打开种子 41421 的工程。复现第二轮时将种子设为 76231。</small></section>
+</main>
+<script>
+const D=__REPORT__;
+const el=id=>document.getElementById(id),fmt=(x,n=2)=>x.toFixed(n),pct=x=>fmt(x)+'%',delta=x=>'<span class="'+(x>0?'up':'down')+'">'+(x>0?'+':'')+fmt(x)+'</span>';
+const labels={slow:'低于 1 keV/u',mid:'1 至 25 keV/u',fast:'25 keV/u 及以上',compound:'全部化合物',compound_low:'化合物低于 25 keV/u',heavy:'Z > 2',all:'全部'};
+el('band').innerHTML=Object.entries(labels).map(([k,t])=>'<option value="'+k+'">'+t+'</option>').join('');
+function table(id,head,rows){
+el(id).innerHTML='<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+let split='publication';
+function cv(){
+const data=D.cv[split];el('pub').setAttribute('aria-pressed',split==='publication');el('pair').setAttribute('aria-pressed',split==='pair');
+table('cv',['范围','文献数','R11 中位','R12 中位','R11 P90','R12 P90','P90 变化 / 百分点'],Object.entries(labels).map(([k,t])=>{
+let r=data[k];return [t,r.publications,pct(r.r11.median),pct(r.r12.median),pct(r.r11.p90),pct(r.r12.p90),delta(r.r12.p90-r.r11.p90)]}));
+const q=data[el('band').value];el('ci').textContent='变化的 95% 区间　'+q.paired_change_ci95[1].map(x=>fmt(x)).join(' 至 ')+' 个百分点';
+el('chart').innerHTML=['r11','r12'].map(k=>'<div class="bar">'+k.toUpperCase()+'<div class="line"><i class="'+(k==='r12'?'new':'')+'" style="width:'+q[k].p90/Math.max(15,q.r11.p90,q.r12.p90)*100+'%"></i></div><b>'+pct(q[k].p90)+'</b></div>').join('')}
+el('pub').onclick=()=>{split='publication';cv()};el('pair').onclick=()=>{split='pair';cv()};el('band').onchange=cv;
+function draw(){
+const seed=Number(el('seed').value);
+table('exp',['入射离子','实验深度 / nm','R12 深度 / nm','偏差','实验宽度 / nm','R12 宽度 / nm','偏差'],D.profiles.filter(q=>q.seed===seed).map(q=>['<a href="'+q.reference+'">'+(q.ion==='Se'?'Se 200 keV':'¹⁵N '+q.kev/1000+' MeV')+'</a>',q.measured_nm,fmt(q.r12_nm),pct(q.mean_pct),q.width_nm,fmt(q.r12_width_nm),pct(q.width_pct)]));
+const run=D.trim.runs.find(r=>r.seed===seed),mode=el('filter').value;
+let rows=Object.values(run.cases).filter(q=>(q.case+' '+q.ion+' '+q.target).toLowerCase().includes(el('search').value.toLowerCase())&&({all:true,hit:q.passed,fail:!q.passed,diff:q.passed!==q.old_passed}[mode]));
+el('status').textContent='种子 '+seed+'　R11 通过 '+run.old_passed.length+' 组　R12 通过 '+run.passed.length+' 组　当前显示 '+rows.length+' 组';
+table('cases',['工况','入射离子 / keV','R11 均值偏差','R12 均值偏差','R11 宽度偏差','R12 宽度偏差','KS','背散射差 / 百分点','R11','R12'],rows.map(q=>['<a href="projects/trim/'+q.case+'.json">'+q.case+'</a>',q.ion+' '+q.kev,pct(q.old_mean),pct(q.mean),pct(q.old_width),pct(q.width),fmt(q.ks,4),fmt(q.back,3),q.old_passed?'通过':'未通过',q.passed?'通过':'未通过']))}
+el('seed').onchange=el('filter').onchange=el('search').oninput=draw;cv();draw();
+table('mom',['积分量','原半径 P90','扩展后 P90','扩展后最大值'],Object.entries(D.moments).map(([k,x])=>[k==='eV/A'?'核能损 / (eV/Å)':'角二阶矩 / (rad²/Å)',pct(x.truncated_pct[1]),fmt(x.screened_pct[1],7)+'%',fmt(x.screened_pct[2],7)+'%']));
+const chem=D.chemistry.curves, energy=chem.grid_ev_u;
+const pairNames=Object.keys(chem.data);
+el('system').replaceChildren(...pairNames.map(k=>new Option(k.replace('/',' → '),k)));
+el('system').value='H/LiF';
+function plot(){
+const key=el('system').value,q=chem.data[key],i=Number(el('speed').value),old=q.before[i],now=q.after[i];
+const lo=Math.floor(Math.log10(Math.min(...q.before,...q.after))),hi=Math.ceil(Math.log10(Math.max(...q.before,...q.after)));
+const x=j=>64+792*j/(energy.length-1),y=v=>218-186*(Math.log10(v)-lo)/(hi-lo);
+let fig='<text x="12" y="15" fill="#405669">eV/Å</text>';
+for(let n=lo;n<=hi;n++){
+const yy=y(10**n);
+fig+='<path stroke="#dbe5e9" d="M64 '+yy+'H856"/><text text-anchor="end" x="57" y="'+(yy+5)+'">'+Number((10**n).toPrecision(2))+'</text>'}
+for(let n=0;n<=7;n++){
+const xx=64+792*n/Math.log10(energy.at(-1));
+fig+='<text x="'+xx+'" y="251" text-anchor="middle">'+['1 eV','10 eV','100 eV','1 keV','10 keV','100 keV','1 MeV','10 MeV'][n]+'</text>'}
+function line(a,c,dash){
+return '<polyline points="'+a.map((v,k)=>x(k)+','+y(v)).join(' ')+'" fill="none" stroke="'+c+'" stroke-width="2.6" stroke-dasharray="'+dash+'"/>'}
+fig+=line(q.after,'#007568','none')+line(q.before,'#7a4e88','6 4');
+for(let k=0;k<q.covered.length;k++) if(q.covered[k]==='1')fig+='<rect fill="#6fa799" x="'+(x(k)-1.6)+'" y="225" width="3.25" height="5"/>';
+fig+='<path stroke="#9b490b" stroke-dasharray="3 4" d="M'+x(i)+' 29V230"/><circle cx="'+x(i)+'" cy="'+y(now)+'" r="5" fill="#007568" stroke="#fff"/>';
+el('curve').innerHTML=fig;
+el('now').textContent=Number(energy[i].toPrecision(5)).toLocaleString('zh-CN',{maximumFractionDigits:3})+' eV/u';
+el('change').textContent='R11  '+old.toPrecision(5)+'　→　R12  '+now.toPrecision(5)+' eV/Å　'+((now/old-1)*100).toFixed(2)+'%';
+el('origin').textContent=q.covered[i]==='1'?'位于表覆盖区间　'+q.source:'该点由模型估计';
+}
+el('system').onchange=el('speed').oninput=plot;plot();
+</script></html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSRIM · 物理精度与元素覆盖</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182c3c;--dim:#546877;--bg:#f2f5f6;--rule:#d6e0e4;--teal:#007b70;--rust:#af481d;--navy:#142d41}
+body{margin:0;font:14px/1.62 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+main,header>div{max-width:1380px;margin:auto;padding:26px 40px}header{background:var(--navy);color:#fff}
+header>div{display:flex;align-items:center;justify-content:space-between;gap:32px}
+header p{color:#c8d8e2;max-width:490px;margin:0}h1{font-size:29px;margin:4px 0;letter-spacing:.03em}h2{margin:0;font-size:20px}h3{margin:0 0 8px;font-size:16px}
+small,.note,footer{color:var(--dim);font-size:13px}p{margin:8px 0}
+strong{font-weight:600}.brand{font:600 12px/1.5 Consolas,monospace;letter-spacing:.17em;color:#8cddcc}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.card,article{border:1px solid var(--rule);border-radius:10px;background:white;padding:20px 22px;min-width:0}
+.card b{display:block;line-height:1.45;font-size:27px;font-weight:600;letter-spacing:-.02em}
+nav,.bar,.legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}nav{margin:18px 0;border-bottom:1px solid #bdcdd6;gap:25px}
+button,select{font:inherit;color:inherit;cursor:pointer;border-radius:5px;background:white;border:1px solid #bdcdd6;padding:5px 10px}
+button:hover,select:hover{background:#e7f5f1}nav button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:8px 0;background:transparent;font-weight:600;font-size:16px}
+button[aria-pressed=true]{color:var(--teal);border-bottom-color:var(--teal)}
+section[hidden]{display:none}.split{display:grid;grid-template-columns:1.07fr 1fr;gap:17px;align-items:start}
+.bar{justify-content:space-between;margin-bottom:10px}.scroll{overflow:auto}
+#list{max-height:610px;border-bottom:1px solid var(--rule)}
+table{border-collapse:separate;border-spacing:0;min-width:100%;white-space:nowrap;text-align:right;font-size:13px}
+td,th{padding:8px;border-bottom:1px solid #e4eaec}
+th{position:sticky;top:0;background:#f0f4f6;color:var(--dim);font-weight:600;z-index:1}
+td:first-child,th:first-child{text-align:left}tr:last-child td{border:none}
+#list tr{cursor:pointer}#list button{font:600 13px Consolas;color:var(--teal);padding:3px 5px;border:0;background:transparent}
+#list tr.active{background:#def2ed;box-shadow:inset 3px 0 var(--teal)}#list tbody tr:hover{background:#eaf4f3}
+.good{color:var(--teal)}.bad{color:var(--rust)}.dim{color:var(--dim)}
+.legend{gap:14px;font-size:13px}.swatch:before{display:inline-block;margin-right:6px;width:11px;height:11px;border-radius:2px;content:'';background:var(--c)}
+svg{display:block;overflow:visible;width:100%}.chart{margin:6px auto;max-width:640px}
+code{font:12px/1.4 Consolas,monospace;overflow-wrap:anywhere}
+.callout{padding:10px 13px;background:#edf4f7;border-left:3px solid #427d9d;font-size:13px;margin:12px 0}
+a{color:var(--teal);text-underline-offset:3px}
+footer{padding-top:20px;display:flex;gap:18px;flex-wrap:wrap}
+canvas{width:100%;aspect-ratio:1;display:block;background:#fff;image-rendering:pixelated;cursor:crosshair}
+#mapwrap{width:100%;max-width:530px;margin:12px auto;position:relative}
+#mark{position:absolute;pointer-events:none;border:2px solid #e26022;width:2.2%;height:2.2%;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 1px white}
+#pair{padding:18px 0;font-size:23px;font-weight:600}
+#exp td,#cv td{padding:9px 12px}details{margin-top:10px}summary{cursor:pointer;color:var(--teal)}
+@media(max-width:1100px){.split{grid-template-columns:1fr}#list{max-height:320px}.cards{grid-template-columns:1fr 1fr}.card{padding:12px 15px}#mapwrap{max-width:420px}header>div{flex-wrap:wrap;gap:8px}}
+@media(max-width:700px){main,header>div{padding:16px 12px}.cards{gap:7px}h1{font-size:23px}.card b{font-size:21px}.card small{font-size:12px}article{padding:13px}nav{gap:13px}nav button{font-size:14px}td,th{padding:6px}.scroll{max-width:100%}}
+</style>
+<header><div><div><div class="brand">GSRIM &nbsp; / &nbsp; RESEARCH &nbsp; 09</div><h1>物理精度与元素覆盖</h1></div>
+<p>2026 年 12 月 21 日　·　静态非晶靶　·　GPU 输运<br>全部元素组合已完成数值检查。实测覆盖有限，全元素高精度目标尚未达到。</p></div></header>
+<main>
+<div class="cards" id="cards"></div>
+<nav><button aria-pressed="true" data-id="bench">TRIM 对照</button><button data-id="matrix">元素覆盖</button><button data-id="exper">注入实测</button><button data-id="stopping">阻止本领与 NIST</button></nav>
+<section id="bench">
+<div class="split"><article>
+<div class="bar"><h2>34 个工况</h2><select id="filter" aria-label="筛选工况"><option value="all">全部工况</option><option value="both">两次均达标</option><option value="miss">首次未达标</option><option value="worse">均值偏差扩大</option><option value="error">旧版失败</option><option value="film">薄膜透射</option><option value="special">专用溅射模式</option></select></div>
+<div id="list" class="scroll"></div><p class="note">列值为首次计算相对 SRIM-2013.00 的偏差。比例列取停止、背散射、透射差值的最大绝对值，单位为百分点。点选工况查看分布。</p>
+</article><article>
+<div class="bar"><h2 id="title"></h2><a id="project">项目 JSON</a></div>
+<div id="detail" class="note"></div><div id="verdict" class="callout"></div>
+<div class="legend" id="legend"></div>
+<div class="chart"><svg id="plot" viewBox="0 0 525 235" role="img" aria-label="参考分布和模拟分布在各百分位上的取值"></svg></div>
+<div class="scroll" id="moments"></div><div class="scroll" id="rates"></div>
+<div id="origin" class="note"></div>
+<details><summary>判据与统计口径</summary><p>每例各 10,000 个入射离子。双方有效样本至少 1,000，均值差不超过 3%，标准差差异不超过 5%，KS 距离不超过 0.05，三个结局比例各差不超过 0.5 个百分点。能量闭合误差上限为 10⁻⁸。任一历史失败则整例未达标，分布仅供诊断。</p><p>图线连接样本第 1 至 99 百分位。G01 和 G02 只比较透射能谱，其余取停止离子沿法线的终点深度。C 组为专用溅射模式的入射离子对照，不能据此推断缺陷或溅射产额精度。</p></details>
+</article></div></section>
+<section id="matrix" hidden><div class="split"><article>
+<div class="bar"><h2>离子与单元素靶</h2><select id="band" aria-label="选择每核子能区"><option>全能区</option><option>1 eV 至 1 keV/u</option><option>1 至 25 keV/u</option><option>25 keV 至 1 MeV/u</option><option>1 至 25 MeV/u</option></select></div>
+<div class="note">横轴为靶元素，纵轴为入射离子，均按原子序数从 1 排到 118。</div>
+<div id="mapwrap"><canvas width="944" height="944" id="grid" aria-label="逐元素表格覆盖。可用旁边的两个下拉框查询"></canvas><div id="mark"></div></div>
+<div class="legend" id="swatches"></div>
+</article><article><h2>逐对查询</h2>
+<p id="bandstat" class="callout"></p>
+<div class="bar"><label>入射离子　<select id="ion"></select></label><label>靶元素　<select id="target"></select></label></div>
+<div id="pair"></div><div id="bands"></div>
+<p>颜色表示当前能区有无直接表格节点。覆盖率按 257 个对数等距能量点统计。直接表也可能只覆盖部分能量，空白段由模型估算。</p>
+<p class="note">每个组合另以 10 keV 总能量、0.05 原子/Å³ 假设密度模拟 32 条历史。超铀元素使用参考同位素及占位能量参数。合成固体测试仅检查计算路径。</p>
+<a href="elements/matrix.csv">查看逐对来源、失败检查和能量账本 CSV</a>
+</article></div></section>
+<section id="exper" hidden><article><h2>两组注入实验　·　150 keV，偏离法线 7°</h2>
+<p>同一组合在不同温度或初始晶态下共用一次模拟，共 7 个独立输入，每个版本各计算 30,000 条历史。温度、晶向、氖预注入及高剂量引起的材料变化未建模。</p>
+<div class="scroll" id="exp"></div>
+<p class="note">深度与宽度均为 nm。a-Si 为预非晶化硅。两篇文章的不确定度标注分别为 1σ、2σ，学位论文与碳文章的标注不一致。保留原数值，不做显著性推断。钢的组成和密度为近似输入。</p><a href="https://repository.up.ac.za/bitstreams/a56cd6f3-1624-4315-93bc-c52941cd817a/download">原始论文附录的两张实验表</a>　<a href="experiment9/summary.json">项目、统计与来源</a></article></section>
+<section id="stopping" hidden><article><h2>固体电子阻止本领　·　按整篇文献留出</h2>
+<p>五折开发验证。每篇文献内先算各点绝对相对误差的中位数，然后在文献间等权汇总。直接曲线仅使用训练折文献。旧方案在无支持区用 BV，新方案使用固体残差模型。这里未加入 NIST 或数据库元素加和。</p>
+<div id="cv" class="scroll"></div><p class="note">同一资料库内的交叉验证不能证明新材料精度。整对留出同时排除相关文献。全样本中位数目标 5%，P90 目标 15%。</p>
+<h3 style="margin-top:26px">NIST 投影射程　·　102 个共享数据的模型对照</h3><div class="scroll" id="nist"></div><p class="note">H、He 各 17 种固体，每例 4,096 个入射离子。两组都使用 Revision 9 和同一批 NIST 电子阻止数据。统计量为停止离子终点均值与 NIST 投影射程的绝对相对差。两者口径有差异，背散射较多时尤其明显。未使用 CSDA 列。</p></article></section>
+<footer><strong>GSRIM 0.5.0-research</strong><a href="comparisons.csv">工况对照 CSV</a><a href="final/comparison.json">原始指标</a><a href="second/comparison.json">复算指标</a><a href="summary.json">汇总与单项对照</a><a href="fit2/summary.json">文献验证</a></footer>
+</main>
+<script>
+const data=/*PAYLOAD*/;
+const $=s=>document.getElementById(s), t=data.totals, c=data.cases, grid=data.grid;
+const num=(n,p=2)=>Number.isFinite(n)?n.toFixed(p):'—', pct=x=>num(x)+'%', fmt=x=>x.toLocaleString('en-US');
+function table(head,body){return '<table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function colors(names,palette){return names.map((n,i)=>'<span class="swatch" style="--c:'+palette[i]+'">'+n+'</span>').join('')}
+$('cards').innerHTML=[
+['数值检查通过',fmt(t.elements.pairs[0]+t.elements.direct_counts.no_direct),'有序元素组合 · '+fmt(t.elements.gpu_histories)+' 条历史'],
+['直接表格有覆盖',fmt(t.elements.pairs[0]),'至少一个能量节点命中'],
+['首次达到全部门槛',t.final.passed.length+' / 34','两次均达标 '+t.repeat_pass.length+' 例 · 含 C 组'],
+['失败历史',fmt(t.rev8.failures)+' → '+t.final.failures,'相同的 34 万条入射预算']
+].map(([title,v,n])=>'<div class="card"><small>'+title+'</small><b>'+v+'</b><small>'+n+'</small></div>').join('');
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+ document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==b.dataset.id);
+});
+const ink=['#1a3147','#be743c','#008779','#75a6c4'];
+function plot(d){
+ const sets=['reference','rev8','final','second'], tags=['TRIM','R8','R9','R9 复算'];
+ const ys=Object.values(d.series).flat(), low=Math.min(...ys), high=Math.max(...ys), v=high-low;
+ const scale=y=>195-164*(y-low)/v;
+ let html='<g font-size="12" fill="#586e7c"><text x="10" y="15">'+d.row.unit+'</text><text x="494" y="229" text-anchor="end">百分位</text>';
+ for(let i=0;i<=4;i++){
+   const y=low+i*v/4, yy=scale(y), x=74+i*105;
+   html+='<path d="M74 '+yy+'H494" stroke="#dce6eb"/><text x="67" y="'+(yy+4)+'" text-anchor="end">'+num(y,v>500?0:v>5?1:2)+'</text><text text-anchor="middle" x="'+x+'" y="211">'+i*25+'</text>';
+ }
+ html+='</g>';
+ for(const k of [1,0,3,2]){
+   const values=d.series[sets[k]];if(!values)continue;
+   html+='<polyline points="'+values.map((n,i)=>[74+(i+1)*4.2,scale(n)].join(',')).join(' ')+'" fill="none" stroke="'+ink[k]+'" stroke-width="'+(k===3?1.7:2.4)+'" stroke-dasharray="'+(k===3?'4 4':k===1?'6 3':'none')+'"/>';
+ }
+ $('plot').innerHTML=html;
+ $('legend').innerHTML=colors(tags.map((n,i)=>i===1&&!d.series.rev8?'R8 失败':n),ink)
+}
+function selectCase(i){
+ const d=c[i],r=d.row;
+ for(const tr of $('list').querySelectorAll('tbody tr'))tr.classList.toggle('active',Number(tr.querySelector('button').dataset.i)===i);
+ $('title').textContent=r.case+'　'+r.system;
+ $('project').href='projects/'+r.case+'.json';
+ $('detail').textContent=fmt(r.kev)+' keV　·　'+r.angle+'°　·　'+(r.unit==='nm'?'停止离子深度':'透射离子能量')+(r.special_cascade?'　·　专用溅射模式':'');
+ let fail=[['均值',Math.abs(r.final_mean_pct)>3],['标准差',Math.abs(r.final_sigma_pct)>5],['KS',r.final_ks_distance>.05],['结局比例',r.final_max_pp>.5]].filter(a=>a[1]).map(a=>a[0]);
+ $('verdict').textContent=(r.final_pass?'首次达标':'首次超限项为'+fail.join('、'))+'。复算'+(r.second_pass?'达标。':'未达标。')+(r.rev8_failed?' R8 有 '+fmt(r.rev8_failed)+' 条失败历史。':'')+(d.notes.some(x=>x.includes('Printed'))?' 原生打印计数有差异，使用逐条记录。':'');
+ plot(d);
+ $('moments').innerHTML=table(['分布 · '+r.unit,'样本数','均值','标准差','均值差','KS'],[
+ ['TRIM',fmt(r.ref_n),num(r.ref_mean),num(r.ref_sd),'—','—'],
+ ...['rev8','final','second'].map((k,j)=>[['R8','R9','复算'][j],r[k+'_failed']?'无效':fmt(r[k+'_n']),num(r[k+'_mean']),num(r[k+'_sigma']),r[k+'_failed']?'—':pct(r[k+'_mean_pct']),num(r[k+'_ks_distance'],4)])]);
+ $('rates').innerHTML=table(['结局比例','停止','背散射','透射'],['reference','fraction'].map((k,j)=>[j?'R9':'TRIM',...['stopped','back','transmitted'].map(a=>pct(100*d.rates[a][k]))]));
+ $('origin').textContent='主离子首层阻止来源　'+d.source;
+}
+function renderList(){
+ const f=$('filter').value,ids=c.map((_,i)=>i).filter(i=>{let r=c[i].row;return ({all:true,both:r.final_pass&&r.second_pass,miss:!r.final_pass,worse:Math.abs(r.rev8_mean_pct)<Math.abs(r.final_mean_pct),error:r.rev8_failed,film:r.unit==='keV',special:r.special_cascade})[f]});
+ $('list').innerHTML=table(['编号','体系','均值差 %','宽度差 %','KS','比例差','结论'],ids.map(i=>{
+ const r=c[i].row, mark=(x,limit,p=2)=>'<span class="'+(Math.abs(x)>limit?'bad':'')+'">'+num(x,p)+'</span>';
+ return ['<button data-i="'+i+'">'+r.case+'</button>',r.system,mark(r.final_mean_pct,3),mark(r.final_sigma_pct,5),mark(r.final_ks_distance,.05,4),mark(r.final_max_pp,.5),r.final_pass?'<b class="good">达标</b>':'未达标'];
+ }));
+ $('list').querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>selectCase(+tr.querySelector('button').dataset.i));
+ $('list').scrollTop=0;selectCase(ids[0])
+}
+$('filter').onchange=renderList;renderList();
+const palette=['#d5dbe0','#afc9de','#007e75','#e58923'],cats=['BV 解析','拟合估算','IAEA 直接表','NIST 评价表'];
+$('swatches').innerHTML=colors(cats,palette);
+for(const id of ['ion','target']){
+ $(''+id).innerHTML=grid.symbols.map((s,i)=>'<option value="'+i+'">'+(i+1)+' · '+s+'</option>').join('');
+ $(id).onchange=inspect;
+}
+$('ion').value=53;$('target').value=13;
+function kind(cell,b){return cell[1+b]?cell[0]:cell[0]>1?1:cell[0]}
+function inspect(){
+ const i=+$('ion').value,j=+$('target').value,cell=grid.cells[i*118+j], b=$('band').selectedIndex;
+ $('pair').textContent=grid.symbols[i]+' → '+grid.symbols[j]+'　'+cats[kind(cell,b)];
+ $('mark').style.left=(j+.5)/1.18+'%';$('mark').style.top=(i+.5)/1.18+'%';
+ $('bands').innerHTML=table(['能区','直接表节点','占比'],Array.from($('band').options,(o,k)=>[o.textContent,cell[k+1]+' / '+grid.denoms[k],pct(100*cell[k+1]/grid.denoms[k])]));
+}
+function drawGrid(){
+ const ctx=$('grid').getContext('2d'),b=$('band').selectedIndex;
+ grid.cells.forEach((cell,i)=>{ctx.fillStyle=palette[kind(cell,b)];ctx.fillRect((i%118)*8,Math.floor(i/118)*8,8,8)});
+ $('bandstat').textContent='当前能区有 '+fmt(t.elements.pairs[b])+' 个组合命中直接表，共 '+fmt(t.elements.nodes[b])+' 个节点。';
+ inspect()
+}
+$('band').onchange=drawGrid;
+$('grid').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();$('target').value=Math.min(117,Math.floor((e.clientX-r.left)*118/r.width));$('ion').value=Math.min(117,Math.floor((e.clientY-r.top)*118/r.height));inspect()};
+drawGrid();
+$('exp').innerHTML=table(['样品','温度 K','实测深度','R8 深度','R9 深度','R9 偏差','实测宽度','R8 宽度','R9 宽度','R9 偏差'],data.experiments.map(x=>[
+(x.key.startsWith('C-')?'¹³C':'²⁷Al')+' → '+x.specimen,x.temp_k,x.mean_nm+' ± '+x.plus_minus_nm,num(x.old_mean),num(x.new_mean),pct(x.mean_pct),x.sigma_nm+' ± '+x.sigma_plus_minus_nm,num(x.old_sd),num(x.new_sd),pct(x.sigma_pct)]));
+$('cv').innerHTML=table(['样本','文献组','点数','旧中位数','新中位数','旧 P90','新 P90'],Object.entries({all:'全部',outside:'无直接支持',elements:'元素靶',compounds:'化合物',heavy:'重于氦','below-1-keV-u':'低于 1 keV/u','1-to-25-keV-u':'1 至 25 keV/u','25-to-1000-keV-u':'25 keV 至 1 MeV/u','above-1000-keV-u':'1 MeV/u 及以上',pair:'整对留出'}).map(([k,v])=>{const x=k==='pair'?t.pair:t.publication[k];return [v,x.publications,fmt(x.points),pct(x.base.median_pct),pct(x.hybrid.median_pct),pct(x.base.p90_pct),pct(x.hybrid.p90_pct)]}));
+$('nist').innerHTML=table(['总能量','默认中位数','试验中位数','默认 P90','试验 P90'],Object.entries(t.star).map(([k,x])=>[+k?k+' keV':'全部',pct(x.default[0]),pct(x.candidate[0]),pct(x.default[1]),pct(x.candidate[1])]));
+</script>
+</html>

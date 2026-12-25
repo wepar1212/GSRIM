@@ -5,9 +5,9 @@ Reduced variables (ZBL):
   rho = b / a                    dimensionless impact parameter
   theta = theta(eps, rho)        COM scattering angle (rad)
 
-The table stores theta on a log-log grid. Transport uses Catmull-Rom cubic
-interpolation; the CPU helper is bilinear. Outside the grid, transport uses
-direct quadrature rather than clamping an unrelated boundary value.
+The table stores theta on a log-log grid. GPU transport interpolates with
+eight local Lagrange nodes per axis. The CPU helper is bilinear. The GPU
+uses direct quadrature near and outside edges and in the distant slow tail.
 """
 from functools import lru_cache
 import numpy as np
@@ -15,11 +15,14 @@ from .scattering import screening_length, phi, COULOMB_EV_ANGSTROM
 
 
 # Dense enough for transport accuracy; expanded at runtime if needed.
-EPS_NODES = 512
-RHO_NODES = 512
-EPS_MIN, EPS_MAX = 1e-4, 1e8
+EPS_NODES = 1024
+RHO_NODES = 768
+# Slow high-Z recoils regularly fall below 1e-4. Resolve that region on
+# the same log grid with finer spacing, retaining out-of-grid quadrature.
+EPS_MIN, EPS_MAX = 1e-9, 1e8
 RHO_MIN, RHO_MAX = 1e-6, 64.0
-TABLE_REVISION = 2
+TABLE_REVISION = 3
+TABLE_QUADRATURE = 128
 
 
 def _theta_quadrature(eps, rho, order=64):
@@ -27,11 +30,22 @@ def _theta_quadrature(eps, rho, order=64):
     # F(r) = 1 - (b/r)^2 - V(r)/E with reduced r_bar=r/a, b_bar=rho,
     # V/E = 1/(eps * r_bar) * phi(r_bar)
     # Turning point of 1 - rho^2/rb^2 - phi(rb)/(eps*rb) = 0
-    lo = np.zeros_like(eps)
-    # Coulomb-like upper bracket in reduced units: rb_hi ~ (1 + sqrt(1+4 eps rho^2))/(2 eps)
-    c=float(phi(0.0))/eps
-    hi = 0.5 * (c + np.sqrt(c*c + 4.0 * rho**2))
-    for _ in range(56):
+    # The unscreened upper bound grows as 1/eps and can erase meaningful
+    # bits for very slow high-Z recoils. Bracket the screened root locally.
+    eps, rho = np.broadcast_arrays(np.asarray(eps,float), np.asarray(rho,float))
+    if (not np.isfinite(eps).all() or not np.isfinite(rho).all() or
+            np.any(eps <= 0.) or np.any(rho < 0.)):
+        raise ValueError('Invalid reduced scattering coordinates')
+    lo = rho
+    hi = 2.*np.maximum(1.,rho)
+    for _ in range(16):
+        grow = 1. - (rho/hi)**2 <= phi(hi)/(eps*hi)
+        if not grow.any():
+            break
+        hi = np.where(grow,2.*hi,hi)
+    else:
+        raise ArithmeticError('Cannot bracket screened turning point')
+    for _ in range(64):
         mid = 0.5 * (lo + hi)
         allowed = 1.0 - (rho / mid) ** 2 - phi(mid) / (eps * mid) > 0.0
         hi = np.where(allowed, mid, hi)
@@ -82,7 +96,7 @@ def _cache_path(eps_nodes, rho_nodes, eps_range, rho_range, quad_order):
 def load_cached_or_build(eps_nodes=EPS_NODES, rho_nodes=RHO_NODES,
                          eps_range=(EPS_MIN, EPS_MAX),
                          rho_range=(RHO_MIN, RHO_MAX),
-                         quad_order=40):
+                         quad_order=TABLE_QUADRATURE):
     """Disk-cached universal table; rebuild only when parameters change."""
     path = _cache_path(eps_nodes, rho_nodes, eps_range, rho_range, quad_order)
     if path.is_file():

@@ -7,15 +7,18 @@ from gsrim.project import DEFAULT, validate
 
 
 class ElementDefaultsTests(unittest.TestCase):
-    def test_all_92_elements_have_auditable_records(self):
-        self.assertEqual({r['z'] for r in ELEMENT_RECORDS.values()}, set(range(1, 93)))
+    def test_all_118_elements_have_auditable_records(self):
+        self.assertEqual({r['z'] for r in ELEMENT_RECORDS.values()}, set(range(1, 119)))
+        self.assertEqual(len(ELEMENT_RECORDS), 118)
+        self.assertTrue(ELEMENT_RECORDS['Og']['mass_extrapolated'])
+        self.assertEqual(ELEMENT_RECORDS['Pu']['isotope'], 244)
         self.assertEqual(set(ELEMENTS), set(ELEMENT_RECORDS))
         for symbol, row in ELEMENT_RECORDS.items():
             self.assertGreater(row['mass_u'], 0)
             for field in BINDING_FIELDS:
                 self.assertIn(row['sources'][field], SOURCES)
-                if row[field] is not None:
-                    self.assertGreater(row[field], 0)
+                self.assertIsNotNone(row[field], (symbol, field))
+                self.assertGreater(row[field], 0)
             if row['displacement_ev'] is not None:
                 self.assertGreater(row['displacement_ev'], row['lattice_ev'])
 
@@ -31,18 +34,17 @@ class ElementDefaultsTests(unittest.TestCase):
             self.assertEqual(binding_defaults(symbol)['displacement_ev'], expected)
             self.assertEqual(ELEMENT_RECORDS[symbol]['sources']['displacement_ev'], 'konobeyev2017')
 
-    def test_positive_sublimation_and_missing_values_are_distinguished(self):
+    def test_measured_estimates_and_placeholders_are_distinguished(self):
         self.assertAlmostEqual(binding_defaults('W')['surface_ev'], 8.68)
-        self.assertIsNone(binding_defaults('He')['surface_ev'])
-        self.assertIsNone(binding_defaults('He')['displacement_ev'])
-        self.assertIn('待填写', binding_hint('He', 'surface_ev'))
+        self.assertEqual(binding_defaults('He'), dict(zip(BINDING_FIELDS, (25, 3, 2))))
+        self.assertEqual(binding_defaults('N'), dict(zip(BINDING_FIELDS, (28, 3, 2))))
+        self.assertIn('占位假设', binding_hint('He', 'surface_ev'))
+        self.assertIn('GaN', binding_hint('N', 'displacement_ev'))
         self.assertIn('Assumed', binding_hint('Fe', 'lattice_ev', 'en'))
         p = copy.deepcopy(DEFAULT)
         p['layers'][0]['species'] = [species_from_element('He')]
-        with self.assertRaisesRegex(ValueError, 'He.*displacement_ev'):
-            validate(p)
-        with self.assertRaisesRegex(ValueError, 'He.*unavailable'):
-            layer_from_elements([{'symbol':'He', 'amount':1}], 1000, 1)
+        validate(p)
+        self.assertEqual(layer_from_elements([{'symbol':'He', 'amount':1}], 1000, 1)['species'][0]['surface_ev'], 2)
 
     def test_explicit_values_and_material_presets_remain_explicit(self):
         layer = layer_from_elements([{'symbol':'He','amount':1, 'displacement_ev':12,

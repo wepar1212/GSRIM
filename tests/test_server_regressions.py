@@ -76,8 +76,11 @@ class ServerRegressions(unittest.TestCase):
 
     def test_element_defaults_match_native_and_preserve_compound_values(self):
         with urlopen(self.url+'/api/compounds',timeout=5) as response:data=json.load(response)
-        self.assertEqual(len(data['element_defaults']),92)
+        self.assertEqual(len(data['element_defaults']),118)
+        from gsrim.element_defaults import ELEMENT_RECORDS, binding_defaults
+        self.assertEqual(set(data['elements']),set(ELEMENT_RECORDS))
+        self.assertEqual(data['element_defaults'],{s:binding_defaults(s) for s in ELEMENT_RECORDS})
         self.assertEqual(data['element_defaults']['W']['displacement_ev'],90)
-        self.assertIsNone(data['element_defaults']['He']['surface_ev'])
+        self.assertEqual(data['element_defaults']['He']['surface_ev'],2)
         gaas=next(c for c in data['compounds'] if c['key']=='GaAs')
         self.assertEqual(gaas['species'][0]['displacement_ev'],10)

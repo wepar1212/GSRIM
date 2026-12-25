@@ -12,7 +12,7 @@ DEFAULT = {
     "run": {"ions": 256, "seed": 12345, "batch_size": 4096, "bins": 160,
             "cutoff_ev": 3, "max_events": 100000, "mode": "cascades", "impact_scale": 1.0,
             "damage": "creation"},
-    "physics": {"stopping": "iaea", "scattering": "table", "validated": False},
+    "physics": {"stopping": "iaea", "scattering": "table", "stopping_grid_nodes": 320, "validated": False},
 }
 
 
@@ -36,6 +36,8 @@ def validate(project):
     layers=[]
     all_species={}
     for layer in p["layers"]:
+        from .iaea_stopping import canonical_phase
+        canonical_phase(layer.get('phase','solid'))
         if not 1 <= len(layer["species"]) <= 8:
             raise ValueError("Use 1..8 species per layer")
         items=[]
@@ -51,16 +53,38 @@ def validate(project):
                 raise ValueError("Same element must have consistent mass and binding parameters across layers")
             all_species[item.z]=item
             items.append(item)
-        layers.append(Layer(layer["thickness_a"],layer["density_g_cm3"],tuple(items),
-                            tuple(s["amount"] for s in layer["species"])))
+        material = Layer(layer["thickness_a"],layer["density_g_cm3"],tuple(items),
+                         tuple(s["amount"] for s in layer["species"]))
+        if 'stopping_target' in layer:
+            from .stopping_materials import composition_matches
+            composition=[(s.symbol,s.z,s.mass_u,f) for s,f in zip(material.species,material.fractions)]
+            if not isinstance(layer['stopping_target'],str) or not composition_matches(layer['stopping_target'],composition):
+                raise ValueError('Stopping target identity must match the actual material composition')
+        layers.append(material)
     if len(all_species)>15:
         raise ValueError("At most 15 distinct target species")
-    if p.get("physics",{}).get("stopping") not in ("lindhard-scharff","bethe","blend","iaea","biersack-varelas","auto"):
+    if p.get("physics",{}).get("stopping") not in ("lindhard-scharff","bethe","blend","iaea","biersack-varelas","auto","quality-aware","solid-fit","solid-merge","solid-dpass","solid-calibrated","solid-adaptive","solid-response","solid-local","solid-friction"):
         raise ValueError("Unknown electronic stopping model")
-    if p.get("physics",{}).get("scattering","table") not in ("table","quadrature"):
-        raise ValueError("scattering must be table or quadrature")
+    from .light_ion import TRANSPORT
+    if p["physics"].get("transport", "detailed") not in TRANSPORT:
+        raise ValueError("Unknown primary transport option")
+    if p["physics"].get("flight", "poisson") not in ("poisson", "stratified"):
+        raise ValueError("Unknown free-flight sampling")
+    if p.get("physics",{}).get("scattering","table") not in ("table","quadrature","nlh","adaptive"):
+        raise ValueError("scattering must be table, quadrature, nlh or adaptive")
     p.setdefault("physics",{})["scattering"]=p["physics"].get("scattering","table")
+    grid_nodes=p['physics'].get('stopping_grid_nodes',320)
+    if type(grid_nodes) is not int or not 64 <= grid_nodes <= 8192:
+        raise ValueError('stopping_grid_nodes must be an integer in [64, 8192]')
+    p['physics']['stopping_grid_nodes']=grid_nodes
+    if type(p['physics'].get('refine_stopping',False)) is not bool:
+        raise ValueError('refine_stopping must be a boolean')
+    policy_path=p['physics'].get('stopping_policy')
+    if policy_path is not None and (not isinstance(policy_path,str) or not policy_path.strip() or len(policy_path)>4096):
+        raise ValueError('stopping_policy must be a nonempty path string of at most 4096 characters')
     run=p["run"]
+    if type(run.get("primary_diagnostics",False)) is not bool:
+        raise ValueError("primary_diagnostics must be a boolean")
     limits={"ions":(1,1000000),"seed":(0,2147483647),"batch_size":(1,65536),
             "bins":(20,2000),"max_events":(100,500000)}
     for name,(low,high) in limits.items():

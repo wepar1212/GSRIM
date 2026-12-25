@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSRIM · Revision 13 精度复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#153444;background:#eff3f4;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{margin:auto;max-width:1190px;padding:30px 24px 64px}header,section{padding:26px 30px;margin:0 0 18px;background:#fff;border-radius:13px}
+header{background:#102e3d;color:#f6fbfa}h1{font-size:clamp(25px,4vw,38px);margin:12px 0 6px;letter-spacing:.03em}
+h2{font-size:21px;line-height:1.45;margin:0 0 6px}h3{margin:.8em 0 .25em;font-size:16px}p{margin:.5em 0;color:#476370}header p{color:#d0e7e8}
+.dim{font-size:13px;letter-spacing:.14em;font-weight:600;color:#91d9c9}a{color:#006764;text-decoration-thickness:1px;text-underline-offset:3px}
+header a{color:#b0ebdf}nav,.controls,.head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}nav{margin-top:15px;gap:20px}
+.head{justify-content:space-between;margin-bottom:12px}label{font-size:14px}select{padding:8px 11px;font:inherit;color:inherit;border:1px solid #b8c9cd;border-radius:6px;background:white}
+.columns{display:grid;gap:14px;grid-template-columns:repeat(3,1fr);margin-bottom:18px}
+article{background:white;padding:18px 22px;border-radius:12px;border-top:4px solid #187e70}article:first-child,article:last-child{border-color:#be632f}
+strong{font-size:28px;display:block;line-height:1.5;margin:4px 0;font-weight:650}article p{font-size:14px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right;font-size:14px;white-space:nowrap}td,th{padding:9px 11px;border-bottom:1px solid #e5ecee}
+th{text-align:right;background:#f2f6f7;color:#486570;font-weight:550}td:first-child,th:first-child{text-align:left}tr:hover{background:#f6fafa}.scroll{overflow-x:auto}
+.pass{color:#006859;font-weight:600}.bad{color:#a44514;font-weight:600}.bars{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:15px 0 20px}
+.bars>div{min-width:0}.bar{display:grid;grid-template-columns:104px 1fr 60px;align-items:center;margin:8px 0;font-size:13px}.bar b{text-align:right;font-weight:600}
+.track{background:#eff4f4;position:relative;border-radius:3px}.track i{height:14px;display:block;border-radius:3px}
+.track em{position:absolute;width:2px;height:24px;top:-5px;background:#ad4a15}
+small{color:#57707a;font-size:13px}.foot{margin-top:18px}
+@media(max-width:750px){main{padding:12px}header,section{padding:18px}.columns,.bars{grid-template-columns:1fr;gap:9px}article{padding:12px 16px}strong{font-size:23px}table{font-size:13px}}
+</style>
+<main>
+<header><div class="dim">GSRIM　 /　 REVISION 13　 /　 2026.12.21</div>
+<h1>离子输运精度复核</h1><p id="conclusion"></p>
+<nav><a href="#stopping">电子阻止</a><a href="#scatter">重离子散射</a><a href="#range">实测射程</a><a href="#remote">外机对照</a></nav></header>
+<div class="columns" id="cards"></div>
+<section id="stopping"><div class="head"><h2>电子阻止与化合物</h2><div class="controls">
+<label>留出方式 <select id="fold"><option value="publication">文献</option><option value="pair">离子与靶材</option><option value="composition">离子与归一化组成</option></select></label>
+<label>低速模型 <select id="model"><option value="local">局部约束</option><option value="friction">摩擦迁移</option></select></label></div></div>
+<p>按程序实际运行路径评分，包含 NIST。先取每篇论文的绝对相对误差中位数，再统计论文之间的中位数和第 90 百分位数。橙色竖线标出目标。</p>
+<div class="bars" id="bars"></div><div class="scroll"><table id="cv"><thead><tr><th>能区或材料</th><th>观测点</th><th>论文组</th><th>R12 中位</th><th>R13 中位</th><th>R12 P90</th><th>R13 P90</th></tr></thead><tbody></tbody></table></div>
+<p id="caveat"></p><small>文献留出与体系留出用于验收。成分留出用于检查同组成别名。汇编和 NIST 可能使用相同文献，不能视为独立实验。</small></section>
+<section id="scatter"><h2>重离子散射的数值误差</h2>
+<p>在同一 ZBL 势下，以独立求积为参照，比较 12 个体系、每个体系 25 个能量的插值结果。每列为绝对相对误差。此项不检验散射势与实测角分布的偏差。</p>
+<div class="scroll"><table id="mom"><thead><tr><th>物理量</th><th>网格</th><th>中位</th><th>P90</th><th>最大</th></tr></thead><tbody></tbody></table></div>
+<p id="layers"></p></section>
+<section id="range"><h2>¹⁵N 在十种金属中的注入深度</h2>
+<p>每组种子 50 个工况，每个工况 10,000 条轨迹。对照量为停留在靶内的离子终点平均深度。两列误差目标分别为 5% 和 15%。</p>
+<div class="scroll"><table id="n15"><thead><tr><th>种子</th><th>R12 中位</th><th>R13 中位</th><th>R12 P90</th><th>R13 P90</th></tr></thead><tbody></tbody></table></div>
+<p id="sic"></p></section>
+<section id="remote"><div class="head"><h2>外机 TRIM 对照</h2><div class="controls">
+<label>种子 <select id="seed"><option>41421</option><option>76231</option></select></label>
+<label>范围 <select id="subset"><option value="all">全部 34 组</option><option value="heavy">重离子非级联深度</option><option value="fail">未通过</option><option value="change">通过状态变化</option></select></label></div></div>
+<p>主方案使用 solid-local 和 optical。G01、G02 比较透射能量，其余比较注入深度。均值和宽度为有符号偏差，去向率为最大绝对偏差，单位为百分点。编号可打开首组种子的工程。</p>
+<h3 id="count"></h3><div class="scroll"><table id="cases"><thead><tr><th>编号</th><th>离子与靶</th><th>keV</th><th>均值 ±3%</th><th>宽度 ±5%</th><th>KS ≤ 0.05</th><th>去向 ≤ 0.5</th><th>R12</th><th>R13</th></tr></thead><tbody></tbody></table></div>
+<p class="foot"><a href="comparisons.csv">逐组对照表</a>　<a href="profiles.csv">实测剖面</a>　<a href="moments.csv">积分误差</a>　<a href="summary.json">验收数据</a>　<a href="../../docs/PRECISION_R13_2026-12-21.md">方法与限制</a></p></section>
+</main>
+<script>
+const D=__PAYLOAD__, $=s=>document.getElementById(s), pct=(x,n=2)=>Number(x).toFixed(n)+'%', val=(x,lim,n=2,s='')=>'<td class="'+(Math.abs(x)>lim?'bad':'pass')+'">'+Number(x).toFixed(n)+s+'</td>';
+const tr=(...cells)=>'<tr>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const fill=(id,rows)=>$(id).querySelector('tbody').innerHTML=rows.join('');
+$('conclusion').textContent=D.full_pass?'预设检查已通过，实验覆盖范围仍须单独说明。':'尚未达到预设精度。数值检查通过，低能阻止、离子射程和外机一致性仍有缺口。默认模型保持不变。';
+$('cards').innerHTML=[['低于 1 keV/u 的直接覆盖',D.numeric.low_pairs+' / 13,924','在抽查的能量网格中至少有一个直接数据节点。'],['无失败的数值运行',D.numeric.completed_pairs.toLocaleString('en-US')+' 组','每组 32 条轨迹，另查 '+D.chemical.systems+' 个化合物体系。'],['两组种子均通过 TRIM 对照',D.trim['solid-local'].common.length+' / 34','这是软件间的一致性检查。']].map(x=>'<article>'+x[0]+'<strong>'+x[1]+'</strong><p>'+x[2]+'</p></article>').join('');
+const pair=(a,b)=>[pct(a.median),pct(b.median),pct(a.p90),pct(b.p90)];
+function cv(){
+ let group=D.cv[$('fold').value],key=$('model').value+'_runtime';
+ let data=[['slow','< 1 keV/u'],['mid','1 至 < 25 keV/u'],['compound','全部化合物'],['compound_low','化合物 < 25 keV/u'],['heavy_low','重离子 < 1 keV/u'],['fast','≥ 25 keV/u'],['all','全部']];
+ fill('cv',data.map(([k,t])=>{let a=group[k];return tr(t,a.points,a.publications,...pair(a.r12_runtime,a[key]))}));
+ $('bars').innerHTML=[['median','中位误差',5,30],['p90','P90 误差',15,100]].map(([m,t,lim,max])=>'<div><h3>'+t+'　<small>目标 ≤ '+lim+'%</small></h3>'+data.slice(0,3).map(([k,name])=>{let y=group[k][key][m];return '<div class="bar"><span>'+name+'</span><div class="track"><i style="background:#207b79;width:'+Math.min(100,100*y/max)+'%"></i><em style="left:'+100*lim/max+'%"></em></div><b>'+pct(y)+'</b></div>'}).join('')+'</div>').join('');
+ $('caveat').textContent='最低能区仅有 '+group.slow.publications+' 组论文，其中重离子有 '+group.heavy_low.publications+' 组。'+($('model').value=='friction'?'摩擦迁移属于额外试验，未参与主方案判定。':'局部约束为本次主方案。');
+}
+function cases(){
+ let k=$('subset').value,rows=D.rows.filter(r=>r.seed===$('seed').value),shown=rows.filter(r=>k==='all'||(k==='heavy'&&+r.z>2&&!r.case.startsWith('C')&&r.metric==='depth_a')||(k==='fail'&&r.passed==='False')||(k==='change'&&r.old_passed!==r.passed));
+ $('count').textContent='该种子通过 '+rows.filter(x=>x.passed==='True').length+' / 34，当前显示 '+shown.length+' 组';
+ const status=x=>x==='True'?'<td class="pass">通过</td>':'<td>未过</td>';
+ fill('cases',shown.map(r=>'<tr><td><a href="projects/trim/'+r.case+'.json">'+r.case+'</a></td><td>'+r.ion+' → '+r.target+'</td><td>'+Number(r.kev)+'</td>'+val(r.mean,3,2,'%')+val(r.width,5,2,'%')+val(r.ks,.05,4)+val(r.rate,.5)+status(r.old_passed)+status(r.passed)+'</tr>'));
+}
+fill('mom',Object.entries(D.moments).map(([k,x])=>tr(k.startsWith('eV')?'核能损率':'角方差率',k.endsWith('base')?'基础':'加密',...x.abs_pct.map(y=>pct(y,7)))));
+$('layers').textContent='同材拆层的 6,144 条记录逐项一致。另用两种介质和固定随机数验证真实界面，48 条中有 '+D.layers.tracked['0.04'].reversed+' 条反向，均落在预期一侧。';
+fill('n15',Object.entries(D.nitrogen).map(([k,x])=>tr(k,...pair(x.r12,x.r13))));
+$('sic').textContent='200 keV Se 进入 SiC 的两次宽度偏差分别为 '+D.profiles.slice(0,2).map(r=>pct(r.width)).join(' 和 ')+'。';
+for(let k of ['fold','model'])$(k).onchange=cv;
+for(let k of ['seed','subset'])$(k).onchange=cases;
+cv();cases();
+</script></html>

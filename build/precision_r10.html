@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSRIM · Revision 10 实验与对照</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f2f5f5;color:#163746;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main,header>div{width:min(1200px,95%);margin:auto}header{background:#12303e;color:white;padding:30px 0 52px}header p{color:#bfdbdc;max-width:760px;margin:5px 0}
+h1{font:600 clamp(24px,3.4vw,38px)/1.45 "Microsoft YaHei",sans-serif;letter-spacing:.03em;margin:5px 0}
+h2{font-size:20px;line-height:1.4;margin:0 0 10px}h3{font-size:16px;margin:0 0 7px}p{margin:6px 0 13px}.kicker{color:#6ed7c4;font-weight:600;letter-spacing:.12em;font-size:13px}
+nav, .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{margin:18px 0 0;gap:22px}nav a{color:#daf7f0}a{color:#006762;text-underline-offset:4px}
+section,.card{background:white;border:1px solid #dbe4e5;border-radius:12px;padding:23px;margin:16px 0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-31px}.card{margin:0;padding:19px 20px}
+.card b{display:block;font-size:27px;color:#006d69;font-weight:600}small,.note{font-size:13px;color:#516973}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.two>*{min-width:0}select{padding:8px 11px;border:1px solid #9bb2b9;border-radius:6px;color:#163746;background:#fbfdfd;font:inherit}
+.scroll{overflow-x:auto}table{font-size:14px;width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:8px 12px;border-bottom:1px solid #e6ecee}td:first-child,th:first-child{text-align:left}th{font-weight:600;background:#eef4f6;color:#3d5a67;position:sticky;top:0;z-index:1}tbody tr:hover{background:#ecf9f8}.bad{color:#97411b;background:#fdf0e7}.good{color:#006954;font-weight:600}.yes{background:#ecf7f4}
+svg{width:100%;height:auto;display:block;color:#436374}svg text{fill:currentColor;font-size:12px}
+.chart{border:1px solid #dbe4e5;border-radius:8px;padding:16px}code{font:13px Consolas,monospace;color:#16645f}.scroll.long{max-height:535px}footer{padding:10px 0 28px}
+#map{width:100%;max-width:489px;cursor:crosshair;display:block;margin:auto}.swatch{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:middle;margin-right:5px}.legend{font-size:13px;margin:10px 0 18px}.mapstat{font-size:19px;font-weight:600;margin:22px 0 12px}.bar{display:flex;background:#edf2f3;height:12px;border-radius:3px;overflow:hidden}#coverage{overflow-x:auto;margin-top:16px}#probe{background:#f5f8f8;border-radius:9px;padding:20px;align-self:center}#probe p{margin:14px 0}.row label{display:flex;gap:6px;align-items:center}
+@media(max-width:850px){.stats{grid-template-columns:1fr 1fr;gap:8px}.two{grid-template-columns:1fr}.card b{font-size:21px}section,.card{padding:14px}.chart{padding:9px}th,td{padding:7px}}@media print{.scroll.long{max-height:none}select,nav{display:none}section{break-inside:avoid}.stats{margin-top:5px}}
+</style>
+<header><div><div class="kicker">GSRIM　/　RESEARCH 0.5　　·　　REVISION 10</div><h1>离子输运精度核验</h1>
+<p>静态非晶靶。射程实测、文献留出、软件对照和数值检验各自评分。所有新模型均需显式启用。</p>
+<nav><a href="#measure">注入实验</a><a href="#fit">电子阻止</a><a href="#transport">TRIM 对照</a><a href="#evidence">覆盖与原始记录</a></nav></div></header>
+<main>
+<div class="stats" id="cards"></div>
+<section id="measure"><h2>01　实验中的深度分布</h2>
+<div class="two">
+<div class="chart"><h3>¹⁵N 注入十种金属</h3><p class="note">按靶材显示 20–100 keV 五个入射能量下的射程绝对相对误差中位数，越低越好。</p>
+<div class="row"><select id="nmodel" aria-label="选择氮注入模型"></select><select id="nseed" aria-label="氮注入种子"><option>41421</option><option>76231</option></select></div><div id="nitrogen"></div><p id="nsummary" class="note"></p></div>
+<div class="chart"><h3>50 keV ³He 注入 UO₂</h3><p class="note">图 IV.4 两组实验与模拟各自在 0–600 nm 内归一化。横轴为深度，纵轴为每 100 nm 的概率密度。</p>
+<select id="hemodel" aria-label="选择氦注入模型"></select><div id="helium"></div><p id="hsummary" class="note"></p></div></div>
+<p class="note">氮注入实验使用多晶靶，比较时按非晶正入射近似。氦实验靶密度取理论值的 97%，深度分箱近似，静态模拟未包含温度、扩散和注量效应。这里的峰位和均值分开计算。<a href="nitrogen.csv">50 个射程条件</a>　<a href="helium/profile.csv">深度剖面</a></p>
+<h3>已有 150 keV ¹³C 和 ²⁷Al 实验</h3><div class="scroll" id="implant"></div>
+<p class="note">7 种输入对应 14 条实验记录，同一模拟分别与室温和低温测量比较。表内为逐行绝对相对误差的统计值。</p></section>
+<section id="fit"><h2>02　电子阻止的开发验证</h2>
+<p>按文献编号或 DOI 合并，五折重新训练。每篇先取相对误差绝对值的中位数，然后对文献等权计算中位数和 P90。</p>
+<div class="row"><select id="fold" aria-label="留出方式"><option value="publication">整篇文献留出</option><option value="pair">整个离子与靶材组合留出</option></select>
+<select id="domain" aria-label="阻止验证范围"><option value="all">全部</option><option value="outside">直接表范围外</option><option value="slow">低于 1 keV/u</option><option value="heavy">重于氦</option><option value="heavy_slow">低于 1 keV/u 且重于氦</option><option value="compounds">化合物</option></select></div>
+<div id="study" class="scroll"></div><p id="studyNotes" class="note"></p></section>
+<section id="transport"><h2>03　34 组 SRIM-2013.00 对照</h2>
+<div id="totals" class="scroll"></div>
+<p class="note">两轮使用相同的外机数据，GSRIM 更换种子。每例 10,000 条。C 组为不同溅射模式，结果限于主离子。G01、G02 比较透射能谱，其余各组比较停止粒子深度。</p>
+<div class="row"><select id="variant" aria-label="输运方案"></select><select id="seed" aria-label="模拟种子"><option>41421</option><option>76231</option></select>
+<select id="subset" aria-label="对照筛选"><option value="all">全部工况</option><option value="fail">只看未通过</option><option value="pass">只看通过</option><option value="ordinary">排除 C 组</option></select></div>
+<p id="tstate"></p>
+<div id="cases" class="scroll long"></div><p class="note">橙色标记超限项。均值偏差限 3%，宽度偏差限 5%，KS 限 0.05，三类结局的最大偏差限 0.5 个百分点，双方分布样本各至少 1,000。点击带下划线的工况编号打开首轮项目 JSON。<a href="comparisons.csv">全部逐例对照</a></p>
+</section>
+<section id="evidence"><h2>04　全元素数据覆盖</h2>
+<p>单击矩阵或选择元素，查看该组合的阻止数据来源。每格按可用的最高优先级着色，颜色仅表示数据来源。</p>
+<div class="two">
+<div><canvas id="map" width="978" height="978" role="img" aria-label="118 种离子和 118 种靶材的阻止来源，横轴为靶材原子序数，纵轴为离子原子序数"></canvas></div>
+<div id="probe">
+<div class="row"><label>离子<select id="ion"></select></label><label>靶材<select id="target"></select></label></div>
+<div class="mapstat" id="psource"></div>
+<div id="pbar" class="bar"></div><div class="row legend" id="legend"></div>
+<p id="pcount"></p><p id="pnuclear"></p><p class="note" id="perror"></p>
+<p class="note">上方色条显示 1 eV/u 至 25 MeV/u 对数网格的 257 个节点。直接表包括 NIST 评估表和 IAEA 汇编的支持区间。DPASS 为理论模型。外推包括低速延伸和超出元素范围的解析模型。</p>
+</div></div>
+<div id="coverage"></div>
+<p class="note">全元素检查采用相同假设原子密度和 10 keV 入射能量。单元素靶只要有一个扫描点命中相容表就计一次。直接节点含插值。超铀元素沿用占位材料参数。</p>
+<div class="row"><a href="cal-pairs/matrix.csv">全矩阵</a><a href="cal-pairs/summary.json">能量账本检查</a><a href="fit/summary.json">交叉验证</a><a href="summary.json">全部指标</a><a href="baseline.json">冻结基线</a><a href="tests-gpu-final.log">GPU 回归</a></div></section>
+<footer class="note">GSRIM · 2026-12-21　研究验证记录　/　<a href="../../docs/PRECISION_R10_2026-12-21.md">复现与局限</a></footer></main>
+<script>
+const d=__DATA__, el=id=>document.getElementById(id), fmt=(n,k=2)=>Number(n).toFixed(k),pct=n=>fmt(n)+'%';
+const labels={r9:'R9 固体拟合 + ZBL',merge:'低能补表 + ZBL',raw:'DPASS + ZBL',cal:'校正 DPASS + ZBL',nlh:'低能补表 + NLH'};
+const options=(id,pairs)=>{el(id).innerHTML=pairs.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')};
+const td=(x,c='')=>'<td class="'+c+'">'+x+'</td>';
+const grid=(id,head,rows)=>el(id).innerHTML='<table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.join('')+'</tr>').join('')+'</tbody></table>';
+const m=d.matrix, exp=d.experiments, cv=d.cross_validation;
+el('cards').innerHTML=[['GPU 输运检查',m.completed.toLocaleString()+' 对','每对 32 条历史'],['低能直接表覆盖','42 → '+m.low_data_nodes_pairs+' 对','1 eV/u 至低于 1 keV/u'],['¹⁵N 射程中位误差',fmt(exp.n15.r9.all.median)+' → '+pct(exp.n15.nlh.all.median),'低能补表 + NLH'],['校正 DPASS · P90',pct(cv.publication_dpass.all.hybrid.p90_pct),'整篇留出，目标 ≤ 15%']].map(([a,b,c])=>'<div class="card">'+a+'<b>'+b+'</b><small>'+c+'</small></div>').join('');
+const list=Object.entries(labels);
+options('nmodel',list.filter(x=>x[0]!=='r9'));el('nmodel').value='nlh';
+options('variant',list);el('variant').value='nlh';
+const he=exp.helium.arms;
+options('hemodel',Object.keys(he).map(x=>[x,x.replace('/',' + ')]));el('hemodel').value='solid-merge/nlh';
+const txt=(x,y,k,a='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'">'+k+'</text>';
+const line=(x,y,a,b,col='#d5e2e5')=>'<line x1="'+x+'" x2="'+a+'" y1="'+y+'" y2="'+b+'" stroke="'+col+'"/>';
+const dot=(x,y,col,r=4)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+col+'"/>';
+const svg=s=>'<svg viewBox="0 0 500 324" role="img">'+s+'</svg>';
+const blue='#126d97',teal='#00816f',brown='#a54b23';
+function nplot(){
+ const arm=el('nmodel').value;
+ el('nseed').disabled=!['merge','nlh'].includes(arm);
+ if(el('nseed').disabled)el('nseed').value='41421';
+ const seed=el('nseed').value, other=seed==='76231';
+ const s=exp.n15[arm+(other?'_76231':'')], b=other?exp.n15.merge_76231:exp.n15.r9, x=v=>48+v*11;
+ let t=dot(56,17,blue)+txt(68,21,other?'补表 + ZBL':'R9')+dot(180,17,teal)+txt(192,21,'所选方案');
+ for(let i=0;i<=35;i+=5)t+=line(x(i),30,x(i),288)+txt(x(i),307,i+'%','middle');
+ Object.entries(s.by_target).forEach(([k,o],i)=>{let y=44+26*i,a=b.by_target[k].median;
+ t+=txt(10,y+4,k)+line(x(a),y,x(o.median),y,'#748b94')+dot(x(a),y,blue,5)+dot(x(o.median),y,teal,3.6)+txt(491,y+4,pct(o.median),'end')});
+ el('nitrogen').innerHTML=svg(t);
+ el('nsummary').textContent='所选方案合计 50 例，中位数 '+pct(s.all.median)+'，P90 '+pct(s.all.p90)+'。目标分别为 5% 和 15%。';
+ if(arm==='nlh'){
+  const ci=exp.n15_sensitivity[seed];
+  el('nsummary').textContent+='相同电子阻止下，'+ci.improved_targets+' 种金属的中位误差下降。按金属重采样，中位误差变化的 95% 区间为 ['+ci.paired_95_pct_points[0].map(v=>fmt(v)).join(', ')+'] 个百分点。';
+ }
+}
+function hplot(){
+ const k=el('hemodel').value, a=he[k], r=exp.he_rows;
+ let t='',x=v=>43+v*.727,y=v=>278-v*307;
+ for(let i=0;i<=4;i++)t+=line(43,y(i*.2),480,y(i*.2))+txt(32,y(i*.2)+4,fmt(i*.2,1),'end');
+ for(let i=0;i<=6;i++)t+=txt(x(i*100),300,i*100,'middle');t+=txt(248,320,'深度 (nm)');
+ [[k+'_counts','模拟',teal],['RT_at_pct','室温',brown],['77K_at_pct','77 K',blue]].forEach(([c,label,col],i)=>{
+ let val=r.map(q=>Number(q[c])),w=r.map(q=>q.right_nm-q.left_nm);
+ let norm=val.reduce((a,b,j)=>a+b*(i?w[j]:1),0);
+ let pts=val.map((v,j)=>[x(r[j].centre_nm),y(v*100/norm/(i?1:w[j]))]);
+ t+=dot(70+132*i,15,col)+txt(80+132*i,19,label)+'<polyline fill="none" stroke-width="2" stroke="'+col+'" points="'+pts.map(p=>p.join(',')).join(' ')+'"/>'+pts.map(p=>dot(...p,col,3)).join('')});
+ el('helium').innerHTML=svg(t);
+ el('hsummary').textContent='模拟峰值箱中心 '+fmt(a.peak_bin_nm,0)+' nm，室温实测 110 ± 24 nm，77 K 实测 160 ± 26 nm。分箱 W₁ 分别为 '+fmt(a.RT.binned_w1_nm)+' 和 '+fmt(a.cold.binned_w1_nm)+' nm。';
+}
+grid('implant',['方案','均值中位误差','均值 P90','宽度中位误差','宽度 P90'],Object.entries(exp.implants).map(([k,t])=>[td(labels[k]),td(pct(t.depth.median)),td(pct(t.depth.p90)),td(pct(t.sigma.median)),td(pct(t.sigma.p90))]));
+function study(){
+ const by=el('fold').value, region=el('domain').value, rows=[];
+ for(const [arm,name] of [['bv','BV'],['dpass','DPASS']]){
+  const s=cv[by+'_'+arm][region];
+  for(const [key,mode] of [['base','未校正'],['hybrid','拟合校正']]){
+   const a=s[key];
+   rows.push([td(name+' · '+mode),td(s.publications),td(s.points.toLocaleString()),td(s.pairs),td(pct(a.median_pct),a.median_pct>5?'bad':'good'),td(pct(a.p90_pct),a.p90_pct>15?'bad':'good')]);
+  }
+ }
+ grid('study',['表外模型','文献组','阻止点','体系','中位误差','P90'],rows);
+ const ci=cv[by+'_difference_ci95'];
+ el('studyNotes').textContent=(by==='publication'?'表内使用其余训练文献的合并曲线，排除 NIST。':'未见体系不查直接表，训练中还排除了与留出体系有关的整篇文献。')+
+ '全能区校正 DPASS 相对校正 BV 的中位误差差值，按文献重采样的 95% 区间为 ['+ci[0].map(v=>fmt(v)).join(', ')+'] 个百分点。此区间不含重训练的不确定性。';
+}
+const trim=d.trim;
+grid('totals',['配置','首轮通过','复算通过','两轮都通过','首轮深度中位误差','首轮深度 P90'],list.map(([arm,name])=>{
+ const a=trim[arm], [x,y]=a.runs;
+ return [td(name),td(x.passed.length+'/34'),td(y?y.passed.length+'/34':'—'),td(y?a.common.length+'/34':'—'),td(pct(x.depth.median)),td(pct(x.depth.p90))];
+}));
+function transport(){
+ const arm=el('variant').value, subset=el('subset').value, runs=trim[arm].runs;
+ el('seed').disabled=runs.length===1;
+ if(runs.length===1)el('seed').value='41421';
+ const run=runs.find(x=>x.seed===Number(el('seed').value)), cells=Object.values(run.cases);
+ const selected=cells.filter(x=>subset==='all'||subset==='pass'&&x.pass_all||subset==='fail'&&!x.pass_all||subset==='ordinary'&&x.case[0]!=='C');
+ el('tstate').textContent='显示 '+selected.length+' 例。深度汇总取 28 个非 C 深度工况。— 表示未复算。';
+ grid('cases',['编号','比较量','模拟 / 参照样本','均值偏差','宽度偏差','KS','最大结局差 / 百分点','背散射差 / 百分点','判定'],selected.map(x=>{
+  let label=['nlh','cal'].includes(arm)&&run.seed===41421?'<a href="projects/'+arm+'/'+x.case+'.json">'+x.case+'</a>':x.case;
+  return [td(label),td(x.primary==='depth'?'深度':'透射能量'),td(x.n+' / '+x.nref,Math.min(x.n,x.nref)<1000?'bad':''),
+  td(pct(x.mean),Math.abs(x.mean)>3?'bad':''),td(pct(x.width),Math.abs(x.width)>5?'bad':''),td(fmt(x.ks,4),x.ks>.05?'bad':''),
+  td(fmt(x.rate),x.rate>.5?'bad':''),td(fmt(x.back),Math.abs(x.back)>.5?'bad':''),td(x.pass_all?'通过':'未过',x.pass_all?'yes good':'')];
+ }));
+}
+const colors=['#e3e9ec','#9bc5d1','#097b70','#cd7134'];
+const sources=['解析模型或外推','校正 DPASS','IAEA 汇编','NIST 评估表'];
+const canvas=el('map'), ctx=canvas.getContext('2d'), side=m.symbols.length, start=34, step=3.75;
+ctx.scale(2,2);ctx.font='12px Segoe UI, Microsoft YaHei';
+for(const id of ['ion','target'])options(id,m.symbols.map((s,i)=>[i,(i+1)+'　'+s]));
+el('target').value='13';
+el('legend').innerHTML=[3,2,1,0].map((i)=>'<span><i class="swatch" style="background:'+colors[i]+'"></i>'+sources[i]+'</span>').join('');
+function probe(){
+ const i=Number(el('ion').value), j=Number(el('target').value);
+ ctx.clearRect(0,0,489,489);
+ m.points.forEach(([kind],idx)=>{
+  ctx.fillStyle=colors[kind];
+  let x=start+(idx%side)*step,y=start+Math.floor(idx/side)*step;
+  ctx.fillRect(Math.round(x*2)/2,Math.round(y*2)/2,4,4);
+ });
+ ctx.fillStyle='#365361';ctx.textBaseline='middle';
+ for(const k of [1,10,20,30,40,50,60,70,80,92,100,110,118]){
+  const v=start+(k-.5)*step;
+  ctx.textAlign='right';ctx.fillText(k,28,v);
+  ctx.textAlign='center';ctx.fillText(k,v,23);
+ }
+ ctx.textAlign='center';ctx.fillText('靶材原子序数  →',245,6);
+ ctx.fillText('离子原子序数沿纵轴递增',246,482);
+ const x=start+(j+.5)*step,y=start+(i+.5)*step;
+ ctx.strokeStyle='#273750';ctx.lineWidth=1;ctx.beginPath();
+ ctx.moveTo(start,y);ctx.lineTo(start+step*side,y);ctx.moveTo(x,start);ctx.lineTo(x,start+step*side);ctx.stroke();
+ ctx.lineWidth=2;ctx.fillStyle='white';ctx.beginPath();ctx.arc(x,y,5.4,0,2*Math.PI);ctx.fill();ctx.stroke();
+ const [kind,n,low,dp,err,added]=m.points[i*side+j], other=257-n-dp;
+ const name=m.symbols[i]+' → '+m.symbols[j];
+ el('psource').textContent=name+'　'+sources[kind]+(kind===3&&added?' + IAEA 低能补表':'');
+ el('pbar').innerHTML=[[3,kind===3?n-added:0],[2,kind===3?added:n],[1,dp],[0,other]].map(([c,k])=>'<div style="width:'+(100*k/257)+'%;background:'+colors[c]+'"></div>').join('');
+ el('pcount').textContent='直接表 '+n+' 个节点，其中低于 1 keV/u 有 '+low+' 个。校正 DPASS 覆盖 '+dp+' 个表外节点，其余 '+other+' 个使用外推或解析模型。';
+ el('pnuclear').textContent='核散射使用 '+(Math.max(i,j)<92?'NLH 势，远距离衔接 ZBL 势。':'通用 ZBL 势。');
+ el('perror').textContent='10 keV 合成靶测试，共 32 条历史，能量账本最大相对差 '+err.toExponential(2)+'。该值仅用于核对能量守恒。';
+}
+canvas.addEventListener('click',ev=>{
+ const box=canvas.getBoundingClientRect();
+ const pos=(x,n)=>Math.floor((489*x/n-start)/step);
+ const i=pos(ev.clientY-box.top,box.height),j=pos(ev.clientX-box.left,box.width);
+ if(Math.min(i,j)<0||Math.max(i,j)>=side)return;
+ el('ion').value=i;el('target').value=j;probe();
+});
+for(const id of ['ion','target'])el(id).addEventListener('change',probe);
+probe();
+grid('coverage',['核查项目','结果','适用范围'],[
+ [td('计算覆盖'),td(m.completed.toLocaleString()+' 对 · '+m.history_count.toLocaleString()+' 条'),td('合成非晶靶，不含真实靶可用性保证')],
+ [td('至少 1 个直接节点'),td(m.data_nodes_pairs+' 对'),td('NIST 或 IAEA 支持区间')],
+ [td('低能直接节点'),td(m.low_data_nodes_nodes+' 个'),td('新增 '+m.low_data_nodes_gained+' 个，移除 '+m.low_data_nodes_lost+' 个')],
+ [td('元素对排斥势'),td(m.nlh_pairs.toLocaleString()+' 个有序组合'),td('1 ≤ Z₁, Z₂ ≤ 92，含 Na–O 勘误')],
+ [td('散射角最大绝对差'),td(d.angle_max_rad.toExponential(2)+' rad'),td('双种子共 163,840 点')],
+ [td('单条历史最大相对能量差'),td(m.max_relative_error.toExponential(2)),td('校正 DPASS 与 NLH 全矩阵')],
+ [td('DPASS 同模型核验'),td('最大相对差 '+pct(d.interop.all.maximum)),td(d.interop.all.n+' 个同模型点，不计入实验')]] );
+for(const [k,f] of Object.entries({nmodel:nplot,nseed:nplot,hemodel:hplot,fold:study,domain:study,variant:transport,seed:transport,subset:transport}))el(k).addEventListener('change',f);
+nplot();hplot();study();transport();
+</script></html>

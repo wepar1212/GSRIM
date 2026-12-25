@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSRIM · 自适应离子输运</title>
+<style>
+:root{--ink:#122f3d;--sub:#486674;--line:#d8e3e7;--bg:#eff4f5;--sea:#08766e;--blue:#275799;--sand:#ffde95;--soft:#e4f4f1;--amber:#915111}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header{margin:auto;max-width:1170px;padding:0 24px}
+header,nav,.flex,.legend,.toggles{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{padding-block:22px 10px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:1px}
+.brand svg{background:var(--ink);border-radius:9px}
+nav{font-size:14px;gap:24px}
+a{color:#126262;text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.1vw,40px);letter-spacing:-.6px;line-height:1.3;margin:20px 0 8px}
+h2{font-size:22px;line-height:1.4}
+h3{font-size:16px;margin:20px 0 6px}
+p,small,.muted{color:var(--sub)}
+small{font-size:13px}
+section{background:white;padding:26px 30px;border:1px solid var(--line);border-radius:16px;margin-top:20px;scroll-margin:10px}
+label,.label{font-size:13px;color:var(--sub);display:block}
+select,input,button{font:inherit;color:inherit;background:white;padding:7px 12px;border:1px solid #abc0c9;border-radius:7px;max-width:100%}
+button,select,input[type=range]{cursor:pointer}
+select,input[type=number]{font-size:15px;color:var(--ink)}
+button{border:1px solid transparent;font-size:13px;font-weight:600;padding:5px 12px;background:#eff4f7}
+button:hover{border-color:var(--sea)}
+button[aria-pressed=true]{background:var(--ink);color:white}
+.flex{justify-content:space-between}
+.forms{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.4fr;gap:14px;align-items:end;margin:18px 0}
+.forms :is(input,select){width:100%;margin-top:5px;color:var(--ink);font-weight:600;font-size:17px;line-height:26px;height:42px}
+.kicker{color:var(--sea);font-size:12px;font-weight:700;letter-spacing:1.4px;margin-bottom:4px}
+.layout{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(255px,1fr);gap:25px;align-items:stretch}
+.rail{border-radius:12px;background:#f2f7f8;padding:18px 20px;font-size:14px}
+.rail strong{display:block;font-size:18px;margin:2px 0 5px}
+.rail hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+.rail .label{font-weight:600;letter-spacing:.5px}
+.legend{font-size:13px;gap:14px;min-height:30px}
+.legend strong{font-size:18px;padding-left:4px}
+.dot:before{content:"";display:inline-block;margin-right:6px;width:10px;height:10px;border-radius:2px;background:currentColor}
+#plot{width:100%;display:block;touch-action:pan-y;cursor:crosshair}
+input[type=range]{display:block;margin:0;padding:0;accent-color:var(--sea);width:100%;height:24px}
+#sliderbox{padding:0 2% 0 6%}
+#energyLine{font-size:17px;font-weight:700;color:var(--sea)}
+.foot{font-size:13px;color:var(--sub);margin-top:14px}
+.callout{background:#fff6df;border-radius:8px;padding:10px 14px;color:#704516;margin-top:15px;font-size:14px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;text-align:right}
+td,th{padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:500;font-size:13px;color:var(--sub);background:#f3f7f8}
+td:first-child,th:first-child{text-align:left}
+tr.focus{background:var(--soft);color:#075954;font-weight:600}
+tr:hover td{background:#edf5f9}
+.scroll{overflow:auto;margin:14px 0 6px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.stat{padding:15px 20px;border-radius:11px;background:white;border:1px solid var(--line)}
+.stat b{display:block;font-size:26px;line-height:1.4}
+.good{color:var(--sea)}.bad{color:var(--amber)}
+#metals{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+.metal{padding:8px 12px;border-radius:6px;font-size:14px;background:#eef5f8}
+.metal .bar{position:relative;height:6px;background:#d1dce5;border-radius:3px;margin:6px 0}
+.bar::before,.bar::after{display:block;content:"";position:absolute}
+.bar::before{height:100%;background:currentColor;border-radius:3px;width:var(--now)}
+.bar::after{height:14px;width:2px;background:var(--ink);left:var(--old);top:-4px}
+.metal b{color:var(--ink)}
+footer{padding:26px 4px 50px}
+footer a{display:inline-block;margin-right:17px;margin-top:6px}
+#examples a{padding:4px 7px;border-radius:5px;display:inline-block;color:var(--ink)}
+#examples td{padding-block:4px}
+#cellDetail{min-height:1.7em;color:var(--sub)}
+#rows{max-height:470px}#rows th{position:sticky;top:0}
+@media(max-width:800px){
+ main,header{padding-inline:14px}header{padding-top:15px}section{padding:20px}
+ .layout{grid-template-columns:1fr;gap:14px}.forms{grid-template-columns:1fr 1fr}
+ .cards{gap:7px}.stat{padding:12px}.stat b{font-size:20px}
+ nav{gap:14px}.toggles{gap:6px}#metals{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:550px){
+ main,header{padding-inline:11px}h1{margin-top:10px}h2{font-size:19px}
+ body{font-size:14px}section{padding:16px 13px;margin-top:12px}
+ .legend{gap:8px}.legend strong{font-size:15px}
+ .forms{gap:10px;margin:14px 0}.cards{grid-template-columns:1fr}
+ .stat{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px}
+ .stat small{flex:1}.stat b{font-size:17px}
+ #metals{grid-template-columns:repeat(2,1fr)}
+ td,th{padding:7px 8px}button{padding:5px 8px}
+}
+</style>
+<header>
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M4 9Q16 11 20 24L29 29M4 16Q17 18 19 28M14 5L20 12" stroke="#9de6d4" fill="none" stroke-width="2"/><circle cx="24" cy="14" r="4" fill="#ffde95"/></svg>GSRIM <span class="muted">/ R11</span></div>
+ <nav><a href="#routing">模型选择</a><a href="#stopping">阻止本领</a><a href="#experiments">实验检验</a><a href="#trim">TRIM 对照</a></nav>
+</header>
+<main>
+ <h1>离子减速时，模型怎样变化？</h1>
+ <p>固体靶 · 118 种入射离子与 118 种元素靶 · 研究选项。拖动能量滑块，查看表数据、电子阻止先验和核散射势的适用范围。</p>
+ <section id="routing">
+  <div class="flex">
+   <div><div class="kicker">01 &nbsp; / &nbsp; MODEL</div><h2 id="pairTitle"></h2></div>
+   <div class="toggles" id="presets"></div>
+  </div>
+  <div class="forms">
+   <label>入射离子<select id="ion"></select></label>
+   <label>靶元素<select id="target"></select></label>
+   <label>离子质量 / u<input id="mass" type="number" step="any" min="0.1" max="400"></label>
+   <label>当前总动能 / keV<input id="kev" type="number" step="any"></label>
+  </div>
+  <div class="layout">
+   <div>
+    <div class="legend"><span class="dot" style="color:var(--sea)">BV <strong id="wb"></strong></span><span class="dot" style="color:var(--blue)">DPASS <strong id="wd"></strong></span><span><span class="dot" style="color:#dea238"></span>有表支持</span></div>
+    <svg id="plot" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="按单位质量动能绘制的两种电子阻止模型的对数混合权重与表支持区间"></svg>
+    <div id="sliderbox"><input id="slider" aria-label="移动当前能量，按每原子质量单位的对数刻度" type="range" min="0" max="7.3979400086720375" step="any"></div>
+    <div class="flex"><span class="muted">← 减速方向</span><output id="energyLine" for="slider"></output></div>
+    <div class="foot" id="support"></div>
+   </div>
+   <aside class="rail" aria-live="polite">
+    <span class="label">当前电子阻止来源</span><strong id="source"></strong><p id="sourceNote"></p>
+    <hr><span class="label">核散射势 · 按原子间距</span><strong id="nuclear"></strong><p id="nuclearNote"></p>
+   </aside>
+  </div>
+  <p class="foot">百分比为残差校正后两条理论曲线在对数空间中的先验权重。查表、边缘修正和低能外推会改变最终阻止本领。核势使用原子对相互作用能，横轴表示离子动能除以质量。</p>
+ </section>
+ <div id="results"></div>
+</main>
+<script>
+'use strict';
+const s=__SELECTOR__, d=__SUMMARY__;
+const $=id=>document.getElementById(id), fmt=(n,k=2)=>Number(n).toFixed(k), percent=n=>fmt(n)+'%', pp=n=>(n>0?'+':'')+fmt(n), sep=n=>n.toLocaleString('en-US');
+const options=(items,sel)=>Object.entries(items).map(([k,v])=>'<option value="'+k+'" '+(k==sel?'selected':'')+'>'+v+'</option>').join('');
+const clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
+const max=s.log_knots.at(-1);
+function unit(e){
+ const [v,u]=e>=1e6?[e/1e6,'MeV/u']:e>=1e3?[e/1e3,'keV/u']:[e,'eV/u'];
+ return Number(v.toPrecision(5))+' '+u;
+}
+const inBand=(ranges,e)=>ranges.some(([a,b])=>e>=a*(1-1e-12)&&e<=b*(1+1e-12));
+function gate(w,t){
+ if(!w)return 0;
+ const k=s.log_knots;
+ let j=0;
+ while(j<k.length-2 && k[j+1]<t)j++;
+ const a=clamp((t-k[j])/(k[j+1]-k[j]),0,1);
+ return w[j]+(w[j+1]-w[j])*a*a*(3-2*a);
+}
+const samples=[['Xe','Si',1e5],['N','W',5000],['He','Si',200],['N','Ti',20000],['Og','Og',1e4]];
+const menu=s.symbols.map((x,j)=>'<option value="'+j+'">'+(j+1)+' · '+x+'</option>').join('');
+$('ion').innerHTML=$('target').innerHTML=menu;
+$('presets').innerHTML=samples.map(([a,b],i)=>'<button onclick="preset('+i+')">'+a+' → '+b+'</button>').join('');
+function preset(k){
+ let [ion,target,e]=samples[k];
+ $('ion').value=s.symbols.indexOf(ion);$('target').value=s.symbols.indexOf(target);
+ $('mass').value=s.mass[+$('ion').value];$('slider').value=Math.log10(e);update();
+}
+function update(){
+ const i=+$('ion').value,j=+$('target').value,ion=s.symbols[i],target=s.symbols[j];
+ const mass=+$('mass').value,t=+$('slider').value,e=10**t;
+ $('kev').min=mass/1000;$('kev').max=mass*25000;
+ $('kev').value=Number((e*mass/1000).toPrecision(9));
+ $('pairTitle').textContent=ion+' → '+target;
+ $('energyLine').textContent=unit(e);
+ document.querySelectorAll('#presets button').forEach((b,k)=>b.setAttribute('aria-pressed',ion===samples[k][0]&&target===samples[k][1]));
+ const w=s.weight[i]?.[j], h=s.threshold[i]?.[j]||0, b=s.support[ion+'/'+target];
+ const bands=b?.intervals||[],dp=gate(w,t),inside=inBand(bands,e), low=inBand(b?.low||[],e);
+ $('wb').textContent=w?fmt(100*(1-dp),1)+'%':'—';
+ $('wd').textContent=w?fmt(100*dp,1)+'%':'—';
+ let title,note;
+ if(inside&&b.kind==='NIST'){
+  title=low?'IAEA 低能接续':'NIST 直接查表';
+  note=low?'与 NIST 相衔接的低能区间使用筛选过的 IAEA 数据。':'当前能量有匹配的评估表，图中先验权重不参与该节点的阻止值。';
+ }else if(inside){
+  title=b.prior_constrained?'IAEA 数据与先验':'IAEA 直接查表';
+  note=b.prior_constrained?'在每个表节点，n 份不同参考资料共占 n/(n+1) 的对数权重，余下由先验提供。':'此处使用直接材料数据。';
+ }else if(!w){
+  title='BV / LS 解析模型';note='至少一个元素的原子序数超过 92。没有训练权重，也没有 DPASS 表可用。';
+ }else if(b?.anchor>e){
+  title='低能速度外推';note='沿最低数据点 '+unit(b.anchor)+' 按 √E 外推。图中先验权重不直接决定这段曲线。';
+ }else{
+  title=e<1000?'低能先验外推':dp===.5?'两模型等权':dp>.5?'DPASS 权重较高':'BV 权重较高';
+  note=(b?'表区间之外，用边缘的残差修正先验。':'没有匹配的固体直接表，使用两条校正曲线的几何加权。')+(e<1e3?' 低于训练下限，权重固定，误差可能很大。':'');
+ }
+ $('source').textContent=title;$('sourceNote').textContent=note;
+ $('nuclear').textContent=h?'NLH → ZBL':'ZBL 全程';
+ $('nuclearNote').textContent=h?'近距离用 NLH 势。从 '+h+' eV 的内端平滑过渡到 1 eV 的 ZBL 远端。':w?'两个拟合区间均未达到项目的误差筛选门槛。':'超出 NLH 元素对表的范围，沿用通用 ZBL 势。';
+ const ranges=bands.filter(([l,r])=>l<=25e6&&r>=1).map(([l,r])=>unit(Math.max(1,l))+' – '+unit(Math.min(r,25e6)));
+ $('support').textContent=ranges.length?'图中表区间　'+ranges.join('　/　'):b?'直接表全部落在图外。':'图示能区内无匹配的直接表。';
+ const W=Math.max(300,Math.round($('plot').getBoundingClientRect().width)),L=37,R=W-13,T=19,B=177;
+ const x=u=>L+(R-L)*u/max,y=f=>T+f*(B-T),at=x(t);
+ $('sliderbox').style.padding='0 '+(W-R-8)+'px 0 '+(L-8)+'px';
+ let z='';
+ const line=(x1,y1,x2,y2,c,more='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" '+more+'/>';
+ const txt=(a,b,v,pos='middle')=>'<text x="'+a+'" y="'+b+'" fill="#486674" font-size="12" text-anchor="'+pos+'">'+v+'</text>';
+ z+='<rect x="'+L+'" y="'+T+'" width="'+(R-L)+'" height="'+(B-T)+'" fill="'+(w?'#08766e':'#e6eff2')+'"/>';
+ if(w){
+  let path='M'+L+' '+T;
+  for(let a=0;a<=320;a++)path+=' L'+x(max*a/320)+' '+y(gate(w,max*a/320));
+  z+='<path d="'+path+' L'+R+' '+T+'Z" fill="#275799"/>';
+  for(const f of [0,.5,1])z+=txt(L-5,y(f)+4,fmt(100*(1-f),0)+'%','end')+line(L,y(f),R,y(f),'#ffffff77');
+ }else z+=txt((L+R)/2,87,'超出训练范围')+txt((L+R)/2,107,'无权重曲线');
+ for(const [l,r] of bands){
+  const a=x(clamp(Math.log10(l),0,max)),b=x(clamp(Math.log10(r),0,max));
+  if(b>a)z+='<rect x="'+a+'" y="'+T+'" width="'+(b-a)+'" height="'+(B-T)+'" fill="#ffde95" fill-opacity=".22"/>'+line(a,184,b,184,'#dea238','stroke-width="6"');
+ }
+ for(const [p,label] of (W<500?[[0,'1 eV/u'],[3,'1 keV/u'],[max,'25 MeV/u']]:[[0,'1 eV/u'],[1,'10'],[2,'100'],[3,'1 keV/u'],[4,'10'],[5,'100'],[6,'1 MeV/u'],[max,'25 MeV/u']])){
+  z+=line(x(p),T,x(p),B,'#ffffff33')+txt(x(p),205,label,p===max?'end':'middle');
+ }
+ z+=line(at,9,at,189,'#182734','stroke-width="4" stroke-opacity=".4"')+line(at,9,at,189,'white','stroke-width="1.8"');
+ if(w)z+='<circle cx="'+at+'" cy="'+y(dp)+'" r="5" fill="white" stroke="#122f3d" stroke-width="2"/>';
+ $('plot').setAttribute('viewBox','0 0 '+W+' 215');$('plot').innerHTML=z;
+}
+$('ion').onchange=()=>{$('mass').value=s.mass[+$('ion').value];update()};
+$('target').onchange=$('slider').oninput=update;
+$('kev').onchange=()=>{if(+$('kev').value>0)$('slider').value=clamp(Math.log10(1000*+$('kev').value/+$('mass').value),0,max);update()};
+$('mass').onchange=()=>{$('mass').value=clamp(+$('mass').value||s.mass[+$('ion').value],.1,400);$('kev').onchange()};
+$('plot').onclick=event=>{const r=$('plot').getBoundingClientRect();$('slider').value=max*clamp((event.clientX-r.left-37)/(r.width-50),0,1);update()};
+window.addEventListener('resize',update);
+preset(0);
+const arms={r9:'R9 · BV 校正 + ZBL',cal:'R10 · DPASS 校正 + ZBL',nlh:'R10 · 合并表 + NLH',electronic:'R11 · 自适应阻止 + ZBL',joint:'R11 · 阻止与核势自适应'};
+const metrics={bv:'固定 BV 校正',dpass:'固定 DPASS 校正',equal:'固定各半',routed:'自适应权重',equal_constrained:'固定各半 + 表约束',adaptive:'自适应权重 + 表约束'};
+const groups={all:'全部',slow:'低于 1 keV/u',middle:'1 至 <25 keV/u',fast:'≥25 keV/u',direct:'训练表内',outside:'训练表外',light:'H、He',heavy:'Z ≥ 3',compound:'化合物'};
+const tbl=(headers,rows)=>'<table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+
+ rows.map(([key,...values])=>'<tr'+(['adaptive','joint'].includes(key)?' class="focus"':'')+'>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const select=(id,items,value,label)=>'<select id="'+id+'" aria-label="'+label+'">'+options(items,value)+'</select>';
+const ci=p=>'['+p.map(pp).join(', ')+']';
+const card=(title,value,desc)=>'<div class="stat"><span class="label">'+title+'</span><b>'+value+'</b><small>'+desc+'</small></div>';
+function fillCV(){
+ const name=$('cvIon').value;
+ const data=name==='all'?d.cv[$('fold').value]:d.projectiles[$('fold').value][name];
+ const key=$('subset').value in data?$('subset').value:'all';
+ $('subset').innerHTML=options(Object.fromEntries(Object.entries(groups).filter(([k])=>k in data)),key);
+ const r=data[key],intervals=!!r.paired_ci95, header=['电子阻止方案','中位误差','P90','均值'];
+ if(intervals)header.push('中位误差差值的 95% 区间 / 百分点');
+ $('cv').innerHTML=tbl(header,Object.entries(metrics).map(([k,label])=>[k,label,percent(r[k].median),percent(r[k].p90),percent(r[k].mean),...(intervals?[k==='adaptive'?'基准行':ci(r.paired_ci95[k][0])]:[])]));
+ $('scope').textContent=sep(r.points)+' 个观测点 · '+r.publications+' 个文献组 · '+r.pairs+' 个体系。每篇先取绝对相对误差中位数，再给文献等权。'+(intervals?' 95% 区间按文献配对重采样，差值为末行减当前行。':'')+(r.publications<10?' 文献少于 10 组，排序很不稳定。':'');
+}
+function fillN(){
+ const seed=$('seed').value,n=d.nitrogen[seed],ids=['control','nlh','electronic','joint'];
+ const labels={...arms,control:seed==='41421'?arms.r9:'R10 · 合并表 + ZBL'};
+ $('nitrogen').innerHTML=tbl(['方案','中位误差','P90','最大误差','P90 变化 95% 区间 / 百分点'],ids.map(k=>[k,labels[k],percent(n[k].all.median),percent(n[k].all.p90),percent(n[k].all.maximum),k==='control'?'对照':ci(n[k].ci95[1])]));
+ const metals=Object.keys(n.joint.targets);
+ const cap=Math.max(...metals.flatMap(k=>[n.control.targets[k],n.joint.targets[k]]))*1.1;
+ $('metals').innerHTML=metals.map(k=>{
+  const a=n.control.targets[k],b=n.joint.targets[k];
+  return '<div class="metal '+(b<a?'good':'bad')+'"><div class="flex"><b>'+k+'</b>'+percent(b)+'</div><div class="bar" style="--old:'+100*a/cap+'%;--now:'+100*b/cap+'%"></div><small>对照 '+percent(a)+'</small></div>';
+ }).join('');
+ const energy=Object.keys(n.joint.by_kev);
+ $('ranges').innerHTML=tbl(['各能量中位误差',...energy.map(e=>e+' keV')],ids.map(k=>[k,labels[k],...energy.map(e=>percent(n[k].by_kev[e].median))]));
+}
+function fillTrim(){
+ const label=$('model').value, r=d.trim[label].runs[+$('repeat').value];
+ const shown=Object.values(r.cases).filter(x=>$('passing').value==='all'||x.pass_all===($('passing').value==='pass'));
+ $('rows').innerHTML=tbl(['工况','主量','均值偏差','宽度偏差','KS','最大率差 / 百分点','两侧样本量','判定'],shown.map(x=>['',
+ ['electronic','joint'].includes(label)&&r.seed===41421?'<a href="projects/'+label+'/'+x.case+'.json" download>'+x.case+' ↓</a>':x.case,
+ x.primary==='depth'?'注入深度':'透射能量',pp(x.mean)+'%',pp(x.width)+'%',fmt(x.ks,4),fmt(x.rate),x.n+' / '+x.nref,x.pass_all?'<span class="good">通过</span>':'<span class="bad">未通过</span>']));
+ $('count').textContent='显示 '+shown.length+' / 34 组。R11 首个种子的工况编号可下载 GSRIM 工程。';
+}
+function gridExamples(rows){
+ const targets=[...new Set(rows.map(r=>r.target))];
+ const panel=tbl(['金属',...rows.slice(0,5).map(r=>r.energy+' keV')],targets.map(t=>['',t,...rows.filter(r=>r.target===t).map(r=>{
+  const a=Math.min(1,Math.abs(r.error)/30);
+  const c=r.error<0?'42,99,170':'219,126,32';
+  const label=t+' · '+r.energy+' keV　实验 '+fmt(r.measured_nm)+' nm，模拟 '+fmt(r.simulated_nm)+' nm，网格 '+r.nodes+' 点';
+  return '<a style="background:rgba('+c+','+(.05+.28*a)+')" title="'+label+'" aria-label="'+label+'，下载工程" download href="projects/nitrogen/'+t+'-'+r.energy+'.json">'+pp(r.error)+'%</a>';
+ })]));
+ return '<h3>¹⁵N 加密网格 · 逐点偏差与工程</h3><p class="foot">蓝色表示模拟偏浅，橙色表示偏深。悬停或用键盘聚焦可读出深度，点击数值可下载对应工程。种子固定为 41421。</p><div class="scroll" id="examples">'+panel+'</div><div id="cellDetail"></div>';
+}
+function render(){
+ const ids=Object.keys(arms),ref=d.refinement,grid=ref.resolution;
+ $('results').innerHTML='<div class="cards">'+
+ card('理论先验换主导模型',sep(s.summary.switching_pairs)+' / 8,464','H 到 U，按能量跨过 50% 权重')+
+ card('能区内有直接表',s.summary.supported_pairs+' / 13,924','固体元素对，至少命中 1 个节点')+
+ card('两次均通过 TRIM 严格线',d.trim.joint.common.length+' / 34','阻止与核势均自适应')+'</div>'+
+ '<section id="stopping"><div class="flex"><div><div class="kicker">02 &nbsp; / &nbsp; STOPPING</div><h2>换一篇论文，换一种材料</h2></div><div class="toggles">'+
+ select('fold',{publication:'按文献留出',pair:'按离子与材料组合留出'},'publication','留出分组')+select('cvIon',{all:'全部离子',...Object.fromEntries(Object.keys(d.projectiles.publication).map(k=>[k,k]))},'all','入射离子分组')+select('subset',groups,'all','观测子集')+'</div></div>'+
+ '<div id="cv" class="scroll"></div><p id="scope" class="foot"></p><p class="callout">目标为中位误差 ≤ 5%、P90 ≤ 15%。两种留出检验的 P90 仍超标。固定各半并加表约束也有改善，单独改变权重的优势尚不确定。低于 1 keV/u 的观测很少，请单独查看这一组。</p></section>'+
+ '<section id="experiments"><div class="flex"><div><div class="kicker">03 &nbsp; / &nbsp; EXPERIMENT</div><h2>¹⁵N 在十种金属中的投影射程</h2></div>'+
+ select('seed',{41421:'种子 41421',76231:'种子 76231'},41421,'实验随机种子')+'</div>'+
+ '<div id="nitrogen" class="scroll"></div><p class="foot">每种金属 5 个能量，每个工况 10,000 条历史。比较实验射程与停在靶内的模拟终点平均深度。区间按金属重采样，两个种子仅反映模拟重复性。</p>'+
+ '<h3>每种靶的中位误差</h3><p class="muted">色条表示双自适应方案，黑线标记对应对照。所有靶共用刻度。</p><div id="metals" style="margin-top:12px"></div><div id="ranges" class="scroll"></div>'+
+ '<h3>碳、铝注入与 ³He 深度分布</h3><div class="scroll">'+
+ tbl(['方案','深度中位误差','宽度中位误差','室温 W₁ / nm','77 K W₁ / nm'],ids.map(k=>[k,arms[k],percent(d.implants[k].depth.median),percent(d.implants[k].sigma.median),fmt(d.helium[k].RT.binned_w1_nm),fmt(d.helium[k].cold.binned_w1_nm)]))+
+ '</div><p class="foot">前两列为 150 keV 碳、铝注入的 14 条实验记录，来自 7 个模拟工况。后两列为 50 keV ³He → UO₂ 与两条实测剖面的分箱 Wasserstein 距离，越小越好。同一次模拟对照两个温度，未建模热扩散。</p></section>'+
+ '<section id="trim"><div class="kicker">04 &nbsp; / &nbsp; REGRESSION</div><h2>与外机 TRIM 2013 的一致性</h2><div class="scroll">'+
+ tbl(['方案','41421 通过数','76231 通过数','两次均通过','深度误差中位数¹','深度误差 P90¹'],ids.map(k=>{
+  const v=d.trim[k];return [k,arms[k],...v.runs.map(r=>r.passed.length),v.common.length,...['median','p90'].map(m=>v.runs.map(r=>percent(r.depth[m])).join(' / '))];
+ }))+'</div><p class="foot">¹ 仅统计 28 组非级联深度工况，按两个种子排列。严格通过还要求主量均值偏差 ≤ 3%、标准差偏差 ≤ 5%、KS ≤ 0.05、各终态率相差 ≤ 0.5 个百分点，两侧样本均 ≥ 1,000。软件间一致性单独报告。</p>'+
+ '<h3>逐工况复核</h3><div class="toggles">'+select('model',arms,'joint','模拟方案')+select('repeat',{0:'种子 41421',1:'种子 76231'},0,'对照随机种子')+select('passing',{all:'全部工况',pass:'通过',fail:'未通过'},'all','达标筛选')+'</div><div id="rows" class="scroll"></div><p id="count" class="foot"></p></section>'+
+ '<section><div class="kicker">05 &nbsp; / &nbsp; NUMERICS</div><h2>能量网格能否保留原曲线的细节？</h2>'+
+ '<div class="scroll">'+tbl(['每对最大插值误差','中位数','P90','P99','最差值'],[['base','原 320 点网格'],['refined','保留原节点并局部加密']].map(([k,label])=>[k,label,...['median','p90','p99','maximum'].map(v=>fmt(grid[k][v],5)+'%')]))+
+ '</div><p class="foot">每对额外抽查 4,096 个独立能量点，直接对照同一模型的函数值。加密后的网格中位数为 '+grid.effective.median+' 点，最多 '+grid.effective.maximum+' 点。另测 '+sep(grid.edges)+' 个区间边界及其相邻浮点值。此项只测插值，不能用来估计实验误差。</p>'+
+ '<h3>加密后的实测对照</h3><div class="scroll">'+tbl(['阻止与核势均自适应 · 41421','¹⁵N 中位误差','¹⁵N P90','C/Al 深度中位误差','C/Al 宽度中位误差','³He 室温 W₁ / nm'],[["base","原网格",percent(d.nitrogen[41421].joint.all.median),percent(d.nitrogen[41421].joint.all.p90),percent(d.implants.joint.depth.median),percent(d.implants.joint.sigma.median),fmt(d.helium.joint.RT.binned_w1_nm)],["refined","加密网格",percent(ref.nitrogen.median),percent(ref.nitrogen.p90),percent(ref.depth.median),percent(ref.sigma.median),fmt(ref.helium.RT)]])+'</div>'+
+ gridExamples(ref.examples)+
+ '<h3>全元素数值检查</h3><div class="scroll">'+
+ tbl(['输运方案','元素对','历史数','失败','最大相对能量差','单项交叉核对'],['electronic','joint'].map(k=>{let v=d.sweep[k];return [k,arms[k],sep(v.completed_pairs),sep(v.completed_pairs*v.histories),0,v.max_relative_error.toExponential(3),v.cross_checks.length]}))+
+ '</div><p class="foot">合成靶，每对 10 keV × 32 条历史。阻止网格另测 1 eV/u 至 25 MeV/u 的 257 个点。自适应散射角与高阶积分对照的最大差为 '+Math.max(...d.angles.map(v=>Math.max(v.random,v.stress))).toExponential(3)+' rad。数值通过不能证明全元素实验精度。</p></section>'+
+ '<footer><b>本地证据</b><br>'+Object.entries({'../../docs/PRECISION_R11_2026-12-21.md':'方法与限制','baseline.json':'预设目标','summary.json':'全部统计','selector.json':'先验与表区间','elements.csv':'全元素明细','resolution.csv':'网格误差','verified-inputs.json':'输入校验','nitrogen.csv':'¹⁵N 射程','comparisons.csv':'TRIM 明细','final-gpu.log':'GPU 回归','sha256-source.json':'源码校验'}).map(([p,n])=>'<a href="'+p+'">'+n+'</a>').join('')+'</footer>';
+ $('fold').onchange=$('cvIon').onchange=$('subset').onchange=fillCV;
+ $('seed').onchange=fillN;
+ $('repeat').onchange=$('model').onchange=$('passing').onchange=fillTrim;
+ const cells=document.querySelectorAll('#examples a');
+ for(const item of cells)item.onmouseenter=item.onfocus=()=>$('cellDetail').textContent=item.title;
+ $('cellDetail').textContent=cells[0].title;
+ fillCV();fillN();fillTrim();
+}
+if(d)render();else document.querySelector('nav').remove();
+</script>
+</html>

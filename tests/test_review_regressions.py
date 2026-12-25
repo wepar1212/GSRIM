@@ -47,7 +47,9 @@ class ReviewRegressions(unittest.TestCase):
 
     def test_nist_high_and_low_fallback(self):
         e=np.array([100.,1e4,1e5,1e7])
-        with patch('gsrim.se_tables.iaea_index',return_value={}),patch('gsrim.se_tables.get_se_series',return_value=(np.array([1e3,1e4,1e5]),np.array([1.,2.,3.]))):
+        with patch('gsrim.se_tables.iaea_index',return_value={}), \
+             patch('gsrim.se_tables.nist_index',return_value={('He','Si'):object()}), \
+             patch('gsrim.se_tables.get_se_series',return_value=(np.array([1e3,1e4,1e5]),np.array([1.,2.,3.]))):
             args=('He',2,4.0026,[('Si',14,28.085,1.)],.05,2.329,e)
             actual,_=se_for_pair(*args,model='iaea')
             expected,_=se_for_pair(*args,model='biersack-varelas')

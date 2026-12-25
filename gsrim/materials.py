@@ -23,7 +23,7 @@ class Species:
             raise ValueError("Species requires a label and integer atomic number 1..118")
         record=ELEMENT_RECORDS.get(self.symbol)
         if record is None or record['z']!=self.z:
-            raise ValueError('Element symbol and atomic number must match the supported H..U table')
+            raise ValueError('Element symbol and atomic number must match the supported H..Og table')
         positive(self.mass_u, "mass")
         positive(self.displacement_ev, "displacement energy")
         positive(self.lattice_ev, "lattice energy", True)

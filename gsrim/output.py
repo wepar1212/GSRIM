@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 
 import numpy as np
+from .plot_style import PALETTE
 
 
 @dataclass
@@ -39,7 +40,7 @@ PLOT_NAMES = {
     "sputtered": ("溅射原子能谱", "Sputtered atom spectrum"),
     "tracks": ("入射离子轨迹", "Incident ion trajectories"),
 }
-COLORS = ["#ed0000", "#1233d8", "#128746", "#b038b0", "#c27a00", "#008c99"]
+COLORS = list(PALETTE)
 
 
 def fmt(value, precision=5):
@@ -64,6 +65,8 @@ def plot_from_snapshot(state, mode="range", language="zh"):
     zh = language == "zh"
     tr = lambda a, b: a if zh else b
     project = state["project"]
+    target_symbols=list(dict.fromkeys(s['symbol'] for layer in project['layers'] for s in layer['species']))
+    element_colors={symbol:COLORS[(i+1)%len(COLORS)] for i,symbol in enumerate(target_symbols)}
     width = sum(l["thickness_a"] for l in project["layers"]) / project["run"]["bins"]
     x = state["depth_a"]
     detail = state.get("detail_profiles", {})
@@ -80,7 +83,7 @@ def plot_from_snapshot(state, mode="range", language="zh"):
         targets = [k for k in detail if k.startswith("stopped_")]
         for i, key in enumerate(targets):
             series.append((key[8:], (np.asarray(detail[key]) / (width * 1e-8)).tolist(),
-                           COLORS[(i+1) % len(COLORS)], False))
+                           element_colors.get(key[8:],COLORS[(i+1) % len(COLORS)]), False))
         if not targets:
             series.append((tr("停止反冲总计", "Stopped recoils (total)"),
                            (np.asarray(profiles["stopped_recoils"]) / (width*1e-8)).tolist(), COLORS[1], False))
@@ -103,7 +106,8 @@ def plot_from_snapshot(state, mode="range", language="zh"):
             notes.append(tr("累计转移可重复计数，不是损伤能", "Cumulative transfers; not damage energy"))
     elif mode == "displacements":
         for i, key in enumerate(k for k in detail if k.startswith("displaced_")):
-            series.append((key[10:], (np.asarray(detail[key])/width).tolist(), COLORS[i % len(COLORS)], i == 0))
+            series.append((key[10:], (np.asarray(detail[key])/width).tolist(),
+                           element_colors.get(key[10:],COLORS[(i+1)%len(COLORS)]), i == 0))
         if not series:
             series.append((tr("总位移事件", "Total events"),
                            (np.asarray(profiles["displacements"])/width).tolist(), COLORS[0], True))
@@ -126,6 +130,11 @@ def plot_from_snapshot(state, mode="range", language="zh"):
         boundaries = []
         if mode == "sputtered":
             notes.append(tr("超过 1000 eV 的计数归入末箱", "Counts above 1000 eV are in the last bin"))
+    elif mode == "tracks":
+        xlabel = tr("靶材深度 (Å)", "Target depth (Å)")
+        ymax_unit = tr("横向位置 X (Å)", "Lateral position X (Å)")
+        notes.append(tr("最多 48 条入射轨迹；存储点数有限，可能仅覆盖轨迹前段；不含完整反冲轨迹",
+                        "Up to 48 stored incident tracks; point limit may truncate histories; no full recoil tracks"))
     if state.get("diagnostic_only"):
         notes.insert(0, tr("仅诊断：含失败或旧版历史", "DIAGNOSTIC: failed or legacy histories"))
     elif state["status"] != "completed":
@@ -248,7 +257,7 @@ def text_outputs(state, records=None):
     return outputs
 
 
-def export_bundle(state, parent, records=None, selected=None):
+def export_bundle(state, parent, records=None, selected=None, *, primary=None):
     """Create a new directory; never overwrite previous calculations."""
     outputs = text_outputs(state, records)
     if selected is not None:
@@ -264,6 +273,9 @@ def export_bundle(state, parent, records=None, selected=None):
     writer.writerow(["depth_A", "implant_per_cm"]+list(state["profiles"]))
     writer.writerows(zip(state["depth_a"],state["implant_per_cm"],*state["profiles"].values()))
     (path/"profiles.csv").write_text(stream.getvalue(), encoding="utf-8-sig")
+    if primary is not None and records is not None and (selected is None or "ION_HISTORY.txt" in selected):
+        from .diagnostics import write_primary_csv
+        write_primary_csv(path/"primary.csv",primary,records,state["project"])
     return path
 
 
@@ -311,10 +323,10 @@ def reference_plots(folder, language="zh"):
     zh = language == "zh"
     result = {}
     for mode, file, title, unit in [
-        ("range","RANGE.txt",("离子与反冲分布 · 参考数据","ION RANGES · Reference"),"(atoms/cm³)/(ions/cm²)"),
-        ("ionization","IONIZ.txt",("电离能量损失 · 参考数据","IONIZATION · Reference"),"eV / Å / ion"),
-        ("displacements","VACANCY.txt",("空位产生 · SRIM 参考数据","VACANCY PRODUCTION · SRIM reference"),"vacancies / Å / ion"),
-        ("phonons","PHONON.txt",("声子能量 · 参考数据","PHONONS · Reference"),"eV / Å / ion")]:
+        ("range","RANGE.txt",("离子与反冲分布 · 参考数据","Ion and recoil distributions · Reference"),"(atoms/cm³)/(ions/cm²)"),
+        ("ionization","IONIZ.txt",("电离能量损失 · 参考数据","Ionization · Reference"),"eV / Å / ion"),
+        ("displacements","VACANCY.txt",("空位产生 · SRIM 参考数据","Vacancy production · SRIM reference"),"vacancies / Å / ion"),
+        ("phonons","PHONON.txt",("声子能量 · 参考数据","Lattice energy deposition · Reference"),"eV / Å / ion")]:
         path = folder/file
         if not path.is_file():
             continue

@@ -12,9 +12,8 @@ build/*/
 Thumbs.db
 research/
 历史归档_*/
-# Machine-specific workspace navigation and launcher are local conveniences.
+# Machine-specific workspace navigation is a local convenience.
 /工作空间导览.md
-/GSRIM-Standalone.cmd
 .env
 .env.*
 *.pem
@@ -23,3 +22,9 @@ research/
 # External datasets and exploratory download scripts are not redistributed.
 data/*
 !data/README.md
+
+# Local workspace notes, research archives and shortcuts (not distributed).
+/AGENTS.md
+/docs/AGENT_HANDOFF_2026-11-02.md
+/docs.lnk
+/SRIM_TRIM_综合调研_2026-10-29/

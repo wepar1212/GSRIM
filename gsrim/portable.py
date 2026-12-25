@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import traceback
 
+from . import ENGINE_REVISION
+
 
 def configure_storage():
     base=Path(sys.executable).resolve().parent
@@ -16,7 +18,7 @@ def configure_storage():
     except OSError:
         candidate=Path(os.environ.get("LOCALAPPDATA",str(Path.home())))/"GSRIM/results"
         candidate.mkdir(parents=True,exist_ok=True)
-    os.environ.setdefault("GSRIM_RESULTS_DIR",str(candidate/"revision-4"))
+    os.environ.setdefault("GSRIM_RESULTS_DIR",str(candidate/f"revision-{ENGINE_REVISION}"))
     os.environ.setdefault("CUPY_CACHE_DIR",str(candidate/"cuda-cache"))
     os.environ.setdefault("GSRIM_TABLE_CACHE_DIR",str(candidate/"tables"))
     return candidate

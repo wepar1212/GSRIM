@@ -4,6 +4,8 @@ from pathlib import Path
 
 root = Path(SPECPATH)
 datas = [(str(root / 'gsrim' / 'kernels'), 'gsrim/kernels')]
+for weights in ('solid_residual.npz', 'dpass_residual.npz', 'adaptive_solid.npz', 'solid_response.npz'):
+    datas.append((str(root / 'gsrim' / weights), 'gsrim'))
 binaries = []
 hiddenimports = ['gsrim', 'gsrim.server', 'gsrim.desktop', 'gsrim.simulation', 'gsrim.project', 'gsrim.materials', 'gsrim.scattering', 'gsrim.compounds', 'gsrim.electronic_stopping', 'gsrim.iaea_stopping', 'gsrim.nist_stopping', 'gsrim.se_tables', 'gsrim.scatter_table', 'gsrim.gpu_environment', 'cupy']
 tmp_ret = collect_all('cupy')

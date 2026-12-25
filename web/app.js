@@ -1362,7 +1362,7 @@ function bindEvents() {
   setView("setup");
   try {
     let info;
-    try {info=await api('info');} catch {throw Error('当前后台是旧版引擎。请重新运行 Start-GSRIM.cmd 打开新版，不要在此页继续计算。');}
+    try {info=await api('info');} catch {throw Error('当前后台是旧版引擎。请重新启动当前网页服务，不要在此页继续计算。');}
     if(info.engine_revision!==4)throw Error('前后端版本不匹配，请重新启动 GSRIM。');
     if($('checkpoint-path'))$('checkpoint-path').textContent='本服务断点：'+info.checkpoint_path+'。旧版结果只读。';
     token = (await api("token")).token;

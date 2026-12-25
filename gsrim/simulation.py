@@ -1,19 +1,21 @@
 """GPU batch runner, energy ledger, immutable results and restart files."""
 import json
+import hashlib
 import math
 import os
 from pathlib import Path
 import threading
 import time
 import numpy as np
+from . import ENGINE_REVISION
+from .diagnostics import PRIMARY_COLUMNS, check_primary
 from .project import validate
 from .scattering import backend
 from .electronic_stopping import lindhard_scharff_coefficient
 from .scatter_table import load_cached_or_build, EPS_NODES, RHO_NODES, EPS_MIN, EPS_MAX, RHO_MIN, RHO_MAX
 
 ROOT=Path(__file__).resolve().parents[1]
-ENGINE_REVISION=4
-AUTOSAVE_PATH=Path(os.environ.get("GSRIM_RESULTS_DIR",str(ROOT/"results/revision-4")))/"autosave.npz"
+AUTOSAVE_PATH=Path(os.environ.get("GSRIM_RESULTS_DIR",str(ROOT/"results"/f"revision-{ENGINE_REVISION}")))/"autosave.npz"
 CHANNELS=["implanted","electronic_ev","lattice_ev","displacements","stopped_recoils","transfer_ev"]
 DETAIL_CHANNELS=["ion_electronic_ev","recoil_electronic_ev","ion_lattice_ev",
                  "recoil_lattice_ev","ion_transfer_ev","recoil_transfer_ev","primary_knockons"]
@@ -30,6 +32,14 @@ WARNINGS=[
     "Finite impact cutoff and scattering-table resolution require convergence testing.",
     "Recoil transport includes planar surface escape/reflection, not a full SRIM defect/replacement model.",
 ]
+
+
+def _next_batch(size, seconds, scattering):
+    # Expensive direct quadrature can exceed 3 s even on just one warp.
+    # Keep up to the normal 4096-history launch for NLH, respecting smaller
+    # user limits and the remaining count in the main loop.
+    floor=4096 if scattering in ("nlh","adaptive") else 32
+    return max(floor,size//2) if seconds>3 and size>floor else size
 
 
 def _stats_from_records(records, n, project, hist, lateral, spectra, lat_max_a, target, sputter_elements, species_symbols):
@@ -153,6 +163,7 @@ class Simulation:
         self.kernel_times=[]
         self.batch_counts=[]
         self.records=[]
+        self._primary=[] if self.project["run"].get("primary_diagnostics",False) else None
         self.hist=np.zeros((6,self.project["run"]["bins"]))
         self.tracks=np.zeros((NTRACE,TPTS,3))
         self.trackcounts=np.zeros(NTRACE,dtype=np.int32)
@@ -172,14 +183,20 @@ class Simulation:
         self.device_tau_G=None
         self.nse=1
         self.se_sources=[]
+        self.stopping_provenance=[]
+        self.stopping_signature=None
         self.thread=None
         self.engine_revision=ENGINE_REVISION
         if checkpoint is not None:
             self.engine_revision=checkpoint.get("engine_revision",1)
             self.species_symbols=checkpoint.get("species_symbols",[project["ion"]["symbol"]]+list(dict.fromkeys(s["symbol"] for l in project["layers"] for s in l["species"])))
             self.se_sources=checkpoint.get("se_sources",[])
+            self.stopping_provenance=checkpoint.get("stopping_provenance",[])
+            self.stopping_signature=checkpoint.get("stopping_signature")
             self.completed=checkpoint["completed"]
             self.records=[checkpoint["records"].copy()]
+            if self._primary is not None:
+                self._primary.append(checkpoint["primary_log"].copy())
             self.hist=checkpoint["hist"].copy()
             # Older checkpoints may have 8x512 tracks
             tracks=checkpoint["tracks"]
@@ -202,8 +219,25 @@ class Simulation:
                 self.detail_hist=checkpoint["detail_hist"].copy()
             self.detail_complete=bool(checkpoint.get("detail_complete",self.completed==0))
 
+    def primary_records(self):
+        """Separate from the fixed-width transport records. None means logging was off."""
+        with self.lock:
+            if self._primary is None:
+                return None
+            return np.concatenate(self._primary) if self._primary else np.empty((0,len(PRIMARY_COLUMNS)))
+
+    def _accept_stopping_data(self, signature, provenance):
+        """Never combine histories generated with different stopping tables."""
+        if self.completed and self.stopping_signature != signature:
+            raise ValueError("Stopping data changed or checkpoint lacks a data fingerprint; restart as a new run")
+        self.stopping_signature=signature
+        self.stopping_provenance=provenance
+
     def prepare(self):
-        cp=backend("gpu")
+        self._prepare_arrays(backend("gpu"))
+
+    def _prepare_arrays(self, cp):
+        """Assemble per-project inputs. The matrix checker stacks them before GPU upload."""
         ion=self.project["ion"]
         unique={}
         for layer in self.target.layers:
@@ -216,9 +250,13 @@ class Simulation:
             ids[z]=len(species)
             species.append([z,s.mass_u,s.displacement_ev,s.lattice_ev,s.surface_ev])
             self.species_symbols.append(s.symbol)
-        ns,nl=len(species),len(self.target.layers)
+        medium=self.target
+        if self.project['physics'].get('transport')=='optical':
+            from .optical_transport import ordered_layers
+            medium=ordered_layers(medium)
+        ns,nl=len(species),len(medium.layers)
         fractions=np.zeros((nl,ns));bounds=[0.];densities=[]
-        for l,layer in enumerate(self.target.layers):
+        for l,layer in enumerate(medium.layers):
             for s,f in zip(layer.species,layer.fractions):
                 fractions[l,ids[s.z]]=f
             bounds.append(bounds[-1]+layer.thickness_a)
@@ -234,43 +272,121 @@ class Simulation:
                     acc+=lindhard_scharff_coefficient(int(z),int(zt),m,densities[l]*frac)
                 ls[s,l]=acc
         nodes,weights=np.polynomial.legendre.leggauss(64)
-        use_table=int(self.project["physics"].get("scattering","table")=="table")
+        # The kernel uses the same read-only pointer for either a universal
+        # angle table (1) or a species-by-species NLH parameter array (2).
+        scattering=self.project["physics"].get("scattering","table")
+        use_table={'quadrature':0,'table':1,'nlh':2,'adaptive':2}[scattering]
         stop_model=str(self.project["physics"].get("stopping","iaea")).lower()
-        if stop_model in ("blend","bethe"):
+        if stop_model=="blend":
             stop_model="biersack-varelas"
-        if stop_model not in ("iaea","biersack-varelas","lindhard-scharff","auto"):
+        if stop_model not in ("iaea","biersack-varelas","lindhard-scharff","auto","quality-aware","bethe","solid-fit","solid-merge","solid-dpass","solid-calibrated","solid-adaptive","solid-response","solid-local","solid-friction"):
             stop_model="iaea"
         # Build Se(E) tables for every species-layer (ion + targets)
         from .se_tables import default_energy_grid, se_for_pair, build_tau, iaea_index
         e_se=default_energy_grid(float(self.project["run"]["cutoff_ev"]),
-                                 max(1e6, ion["energy_kev"]*1000*5), 320)
-        nse=len(e_se)
-        se_grid=np.zeros((ns,nl,nse))
-        tau_grid=np.zeros((ns,nl,nse))
-        se_sources=[]
+                                 max(1e6, ion["energy_kev"]*1000*5),
+                                 int(self.project['physics'].get('stopping_grid_nodes',320)))
         # Map device species index -> (symbol,z,mass)
         sp_meta=[(self.species_symbols[0], int(species[0][0]), float(species[0][1]))]
         for i,sym in enumerate(self.species_symbols[1:], start=1):
             sp_meta.append((sym, int(species[i][0]), float(species[i][1])))
-        for l,layer in enumerate(self.target.layers):
-            target_sp=[(s.symbol, s.z, s.mass_u, f) for s,f in zip(layer.species, layer.fractions)]
-            for s in range(ns):
-                sym,z1,m1=sp_meta[s]
+
+        def sample(s,l,grid,knots=None):
+            layer=medium.layers[l]
+            target_sp=[(t.symbol,t.z,t.mass_u,f) for t,f in zip(layer.species, layer.fractions)]
+            sym,z1,m1=sp_meta[s]
+            return se_for_pair(
+                sym, int(z1), float(m1),
+                target_sp,
+                layer.number_density_a3,
+                layer.density_g_cm3,
+                grid,
+                model=stop_model,
+                target_name=self.project['layers'][l].get('stopping_target',self.project['layers'][l].get('name')),
+                target_phase=self.project['layers'][l].get('phase','solid'),
+                return_metadata=True,refinement_knots=knots,
+                **({'policy_path':self.project['physics'].get('stopping_policy')} if stop_model=='quality-aware' else {}),
+            )
+
+        refinement=None
+        if self.project['physics'].get('refine_stopping',False):
+            from .grid_refinement import refine
+            # Untracked recoils cannot affect an ion-only calculation.
+            tracked=ns if self.project['run']['mode']=='cascades' else 1
+            curves=[lambda grid,knots,s=s,l=l:sample(s,l,grid,knots)[0]
+                    for s in range(tracked) for l in range(nl) if sp_meta[s][1]>0]
+            e_se,refinement=refine(e_se,curves,ion['energy_kev']*1000.)
+            if self.project['physics'].get('transport')=='optical' and ion['z']>2:
+                from .optical_transport import refine_optical
+                e_se=refine_optical(e_se,ion['energy_kev']*1000.,self.project,medium,
+                                    lambda l,x:sample(0,l,x)[0],refinement)
+        nse=len(e_se)
+        se_grid=np.zeros((ns,nl,nse))
+        tau_grid=np.zeros((ns,nl,nse))
+        se_sources=[]
+        stopping_provenance=[]
+        for l in range(nl):
+            for s,(sym,z1,m1) in enumerate(sp_meta):
                 if z1<=0:
-                    se_grid[s,l]=0.0
-                    tau_grid[s,l]=0.0
                     continue
-                se,src=se_for_pair(
-                    sym, int(z1), float(m1),
-                    target_sp,
-                    layer.number_density_a3,
-                    layer.density_g_cm3,
-                    e_se,
-                    model=stop_model,
-                )
+                se,src,provenance=sample(s,l,e_se)
+                if refinement is not None:
+                    provenance['grid_refinement']=refinement
                 se_grid[s,l]=se
                 tau_grid[s,l]=build_tau(e_se, se)
                 se_sources.append(f"{sym}/L{l+1}:{src}")
+                stopping_provenance.append({"species_index":s,"layer_index":l,**provenance})
+        from .light_ion import transport_table
+        self.transport_flags, moments = transport_table(self.project, medium, e_se)
+        if self.project['physics'].get('flight') == 'stratified':
+            from .iaea_stopping import canonical_phase
+            for l, spec in enumerate(self.project['layers']):
+                if canonical_phase(spec.get('phase', 'solid')) == 'solid':
+                    self.transport_flags |= 256 << l
+        if self.transport_flags & 8:
+            from .optical_transport import paths
+            moments=paths(e_se,se_grid[0],moments,medium,self.project['run']['impact_scale'])
+            for meta in stopping_provenance:
+                if meta['species_index']==0:
+                    meta['hard_encounters']='integrated hazard and terminal collision radius'
+        if self.project['physics'].get('transport')=='optical':
+            from .optical_transport import virtual_boundaries
+            self.transport_flags=virtual_boundaries(self.transport_flags,densities,fractions,se_grid,moments)
+        self.device_moments = cp.asarray(moments)
+        digest=hashlib.sha256()
+        from .scatter_table import TABLE_REVISION, TABLE_QUADRATURE
+        if use_table==2:
+            from .pair_physics import pair, NLH_SHA, QUALITY_SHA, PAIR_SIZE
+            adaptive=scattering=='adaptive'
+            pair_data=np.zeros((ns,ns,PAIR_SIZE))
+            for i,(sym_i,zi,_) in enumerate(sp_meta):
+                labels={}
+                for j,(sym_j,zj,_) in enumerate(sp_meta[1:],1):
+                    coeff=pair(zi,zj,adaptive)
+                    labels[sym_j]='ZBL' if coeff is None else f'NLH-{int(coeff[12])}eV/ZBL-1eV'
+                    if {zi,zj}=={8,11}:
+                        labels[sym_j]+=' (Na-O erratum, Table I)'
+                    if coeff is not None:
+                        pair_data[i,j]=coeff
+                for item in stopping_provenance:
+                    if item['species_index']==i:
+                        item.update(nuclear_potentials=labels, nlh_table_sha256=NLH_SHA)
+                        if adaptive:
+                            item.update(nlh_rms_limit_pct=5.,nlh_quality_sha256=QUALITY_SHA)
+            digest.update(pair_data.astype('<f8',copy=False).tobytes())
+            if self.project['run']['ions']>=512:
+                from .pair_physics import PAIR_GRID_ID, device_table
+                digest.update(PAIR_GRID_ID.encode())
+                use_table=3
+        elif use_table==1:
+            digest.update(f'zbl-v{TABLE_REVISION}-{EPS_NODES}x{RHO_NODES}-q{TABLE_QUADRATURE}-lagrange8'.encode())
+        if self.transport_flags:
+            digest.update(self.transport_flags.to_bytes(4, 'little'))
+            digest.update(moments.astype('<f8',copy=False).tobytes())
+        for arr in (e_se,se_grid,tau_grid):
+            digest.update(np.asarray(arr,dtype='<f8').tobytes())
+        digest.update(json.dumps(stopping_provenance,sort_keys=True,ensure_ascii=True).encode())
+        self._accept_stopping_data(digest.hexdigest(),stopping_provenance)
         self.lat_max_a=float(max(50.0,0.5*self.target.thickness_a))
         self.device_arrays=[cp.asarray(v,dtype=cp.float64) for v in
             (species,bounds,fractions,densities,ls,(nodes+1)/2,weights/2)]
@@ -290,20 +406,32 @@ class Simulation:
             self.sputter_elements=np.zeros(ns)
         self.device_sputter_elements=cp.asarray(self.sputter_elements)
         self.device_detail_hist=cp.asarray(self.detail_hist)
-        if use_table:
+        source=(Path(__file__).parent/"kernels/transport.cu").read_text(encoding="utf-8")
+        if use_table==3:
+            self.device_stab,self.device_slog_eps,self.device_slog_rho=device_table(
+                cp,source,pair_data,sp_meta,*self.device_arrays[-2:])
+            self.ne,self.nr=len(self.device_slog_eps),len(self.device_slog_rho)
+        elif use_table==1:
             tab=load_cached_or_build(eps_nodes=EPS_NODES,rho_nodes=RHO_NODES,
-                                     eps_range=(EPS_MIN,EPS_MAX),rho_range=(RHO_MIN,RHO_MAX),quad_order=40)
+                                     eps_range=(EPS_MIN,EPS_MAX),rho_range=(RHO_MIN,RHO_MAX),quad_order=TABLE_QUADRATURE)
             self.device_stab=cp.asarray(tab["theta"])
             self.device_slog_eps=cp.asarray(tab["log_eps"])
             self.device_slog_rho=cp.asarray(tab["log_rho"])
             self.ne,self.nr=tab["theta"].shape
         else:
-            self.device_stab=cp.zeros(1)
+            self.device_stab=cp.asarray(pair_data) if use_table==2 else cp.zeros(1)
             self.device_slog_eps=cp.zeros(2)
             self.device_slog_rho=cp.zeros(2)
             self.ne,self.nr=1,1
-        source=(Path(__file__).parent/"kernels/transport.cu").read_text(encoding="utf-8")
-        self.kernel=cp.RawKernel(source,"transport",options=("--std=c++11",))
+        if cp is np:
+            # Host assembly for the explicit, batched GPU checker only.
+            if use_table not in (1,2):
+                raise ValueError('Batched assembly expects a universal table or direct pair quadrature')
+            return
+        options=("--std=c++11",)
+        if self._primary is not None:
+            options+=(f"-DGSRIM_DIAGNOSTICS={len(PRIMARY_COLUMNS)}",)
+        self.kernel=cp.RawKernel(source,"transport",options=options)
         self.kernel.compile()
 
     def start(self):
@@ -360,13 +488,20 @@ class Simulation:
                       self.device_se_E,self.device_se_G,self.device_tau_G,np.int32(self.nse),
                       record,hist,self.device_tracks,self.device_trackcounts,
                       self.device_lateral,self.device_spectra,np.int32(LATBINS),np.int32(EBINS),
-                      self.device_sputter_elements,self.device_detail_hist)
+                      self.device_sputter_elements,self.device_detail_hist,
+                      np.int32(self.transport_flags),self.device_moments)
+                if self._primary is not None:
+                    primary=cp.zeros((count,len(PRIMARY_COLUMNS)),dtype=cp.float64)
+                    args+=(primary,)
                 tick=time.monotonic()
                 begin=cp.cuda.Event();finish=cp.cuda.Event()
                 begin.record()
                 self.kernel(((count+31)//32,),(32,),args)
                 finish.record()
                 cpu_record=record.get();cpu_hist=hist.get()
+                if self._primary is not None:
+                    cpu_primary=primary.get()
+                    check_primary(cpu_primary,cpu_record,self.project,self.completed)
                 finish.synchronize()
                 duration=time.monotonic()-tick
                 kernel_seconds=cp.cuda.get_elapsed_time(begin,finish)/1e3
@@ -374,6 +509,8 @@ class Simulation:
                     self.batch_times.append(duration);self.kernel_times.append(kernel_seconds)
                     self.batch_counts.append(count)
                     self.records.append(cpu_record);self.hist+=cpu_hist;self.completed+=count
+                    if self._primary is not None:
+                        self._primary.append(cpu_primary)
                     self.tracks=self.device_tracks.get();self.trackcounts=self.device_trackcounts.get()
                     self.lateral=self.device_lateral.get();self.spectra=self.device_spectra.get()
                     self.sputter_elements=self.device_sputter_elements.get()
@@ -385,8 +522,9 @@ class Simulation:
                 # is marked error only after all requested ions finish.
                 if np.max(cpu_record[:,17])>max(1e-5,ion["energy_kev"]*1e-5):
                     raise RuntimeError("Energy accounting failed; results are not valid")
-                if duration>3 and run["batch_size"]>1:
-                    run["batch_size"]=max(1,run["batch_size"]//2)
+                # A partial warp still waits for its slowest history. Repeatedly
+                # halving below a warp can serialize thousands of long cascades.
+                run["batch_size"]=_next_batch(run["batch_size"],duration,self.project["physics"].get("scattering"))
                 if self.completed%(max(1,run["batch_size"])*10)==0:
                     self.save_checkpoint(self.autosave_path)
             with self.lock:
@@ -429,8 +567,38 @@ class Simulation:
             energy_centers=(np.arange(EBINS)+0.5)/EBINS*(self.project["ion"]["energy_kev"]*1000)
             sputter_centers=(np.arange(EBINS)+0.5)/EBINS*1000.0
             warnings=WARNINGS.copy()
+            if self.project["physics"].get("transport")=="optical":
+                warnings.append("Heavy primary flight integrates energy-dependent hard collisions and mean peripheral losses. Light primaries retain condensed Bohr transport.")
+            elif self.project["physics"].get("transport")=="screened":
+                warnings.append("Screened heavy-primary impact disk and small-angle diffusion. Light primaries use condensed Bohr transport. Recoils remain discrete.")
+            elif self.project["physics"].get("transport","detailed") != "detailed":
+                warnings.append("Experimental moment transport applies to primary H/He only. Heavy ions and recoils retain discrete BCA.")
+            if any(x.get('grid_refinement',{}).get('capped') for x in self.stopping_provenance):
+                warnings.append("Stopping grid refinement reached a limit. Check interpolation near sharp changes.")
+            if self.project["physics"]["stopping"]=="solid-friction":
+                warnings.append("Experimental H/He friction transfer below 4 keV/u uses related materials. Donor coverage does not establish target-specific accuracy.")
+            if self.project["physics"]["stopping"]=="solid-local":
+                warnings.append("Experimental solid constraints and material corrections. NIST blending, inferred units and sparse slow ion data need independent validation.")
+            if self.project["physics"]["stopping"]=="solid-response":
+                warnings.append("Experimental velocity response for H/He and compounds through Z=92. Heavy ions on elemental targets retain solid-adaptive. Sparse chemical classes, extrapolations and mass stopping unit inferences require validation.")
+            if self.project["physics"]["stopping"]=="solid-adaptive":
+                warnings.append("Adaptive solid stopping uses energy-dependent BV and DPASS predictions through Z=92. Sparse low-energy evidence limits range accuracy.")
+            if self.project["physics"]["stopping"] in ("solid-dpass","solid-calibrated"):
+                warnings.append("Experimental DPASS elemental prior for solids, Z <= 92. Outside 1 keV/u to 1 GeV/u the prior is extrapolated.")
+            if self.project["physics"]["stopping"] in ("solid-fit","solid-merge"):
+                warnings.append("Experimental solid-element stopping fit for Z <= 92. Extrapolations and Bragg addition require separate checks.")
+            if self.project['physics'].get('flight') == 'stratified':
+                warnings.append("Experimental stratified collision spacing in solids. This is not a crystal lattice.")
+            if max(self.project['ion']['z'], *(s.z for layer in self.target.layers for s in layer.species)) > 92:
+                warnings.append("Transuranium inputs use reference isotope masses and placeholder defaults. No experimental accuracy certification.")
             if diagnostic_only:warnings.append("DIAGNOSTIC ONLY: legacy or failed histories are included. Dose inference and CSV export are disabled.")
-            if self.project["physics"].get("scattering","table")!="table":
+            if self.project["physics"].get("scattering")=="adaptive":
+                warnings=[w for w in warnings if not w.startswith("ZBL scattering")]
+                warnings.append("Adaptive nuclear scattering uses the 10 or 30 eV NLH fit domain when the reported screening RMS error is at most 5%. Other pairs retain ZBL. This is not a range accuracy bound.")
+            if self.project["physics"].get("scattering")=="nlh":
+                warnings=[w for w in warnings if not w.startswith("ZBL scattering")]
+                warnings.append("Experimental NLH above 10 eV pair potential, joined to ZBL at 1 eV. Pairs beyond Z=92 retain ZBL.")
+            elif self.project["physics"].get("scattering","table")!="table":
                 warnings.append("Scattering uses full quadrature (slower, verification mode).")
             if self.project["run"]["mode"]=="ions":
                 warnings.append("Ion-only mode deposits recoil energy locally; sputtering and cascades are not computed.")
@@ -440,7 +608,10 @@ class Simulation:
             return {"status":self.status,"error":self.error,"completed":n,"total":self.project["run"]["ions"],
                 "elapsed_s":self.elapsed,"project":self.project,"stats":stats,"warnings":warnings,
                 "engine_revision":self.engine_revision,"diagnostic_only":diagnostic_only,
+                "primary_diagnostics":self._primary is not None,
                 "se_sources":self.se_sources,
+                "stopping_provenance":self.stopping_provenance,
+                "stopping_signature":self.stopping_signature,
                 "depth_nm":((np.arange(len(normalized))+.5)*width/10).tolist(),
                 "depth_a":((np.arange(len(normalized))+.5)*width).tolist(),
                 "profiles":dict(zip(CHANNELS,(self.hist/den).tolist())),
@@ -494,6 +665,8 @@ class Simulation:
             se=self.sputter_elements if self.sputter_elements is not None else np.zeros(1)
             data=dict(engine_revision=np.array(self.engine_revision),
                 species_symbols=np.array(json.dumps(self.species_symbols)),se_sources=np.array(json.dumps(self.se_sources)),
+                stopping_provenance=np.array(json.dumps(self.stopping_provenance)),
+                stopping_signature=np.array(self.stopping_signature or ''),
                 project=np.array(json.dumps(self.project)),completed=np.array(self.completed),
                 elapsed=np.array(self.elapsed),records=records,hist=self.hist.copy(),
                 tracks=self.tracks.copy(),trackcounts=self.trackcounts.copy(),
@@ -501,6 +674,9 @@ class Simulation:
                 lat_max_a=np.array(self.lat_max_a),sputter_elements=se.copy())
             data["detail_hist"]=self.detail_hist.copy()
             data["detail_complete"]=np.array(self.detail_complete)
+            if self._primary is not None:
+                data["primary_log"]=self.primary_records()
+                data["primary_columns"]=np.asarray(PRIMARY_COLUMNS)
         temporary=path.with_suffix(".tmp.npz")
         np.savez_compressed(temporary,**data)
         temporary.replace(path)
@@ -513,8 +689,9 @@ class Simulation:
             state={key:data[key] for key in ("records","hist","tracks","trackcounts")}
             state["engine_revision"]=int(data["engine_revision"]) if "engine_revision" in data else 1
             if state["engine_revision"]>ENGINE_REVISION:raise ValueError("Checkpoint requires a newer engine")
-            for key in ("species_symbols","se_sources"):
+            for key in ("species_symbols","se_sources","stopping_provenance"):
                 if key in data:state[key]=json.loads(str(data[key]))
+            if 'stopping_signature' in data:state['stopping_signature']=str(data['stopping_signature']) or None
             for key in ("lateral","spectra","sputter_elements"):
                 if key in data: state[key]=data[key]
             if "detail_hist" in data:
@@ -535,6 +712,14 @@ class Simulation:
             if state["tracks"].shape!=(NTRACE,TPTS,3) or state["trackcounts"].shape!=(NTRACE,):
                 raise ValueError("Unsupported trajectory dimensions in checkpoint")
             if np.any(state["trackcounts"]<0) or np.any(state["trackcounts"]>TPTS):raise ValueError("Invalid track lengths")
+            logged=project["run"].get("primary_diagnostics",False)
+            if logged!=("primary_log" in data) or logged!=("primary_columns" in data):
+                raise ValueError("Inconsistent primary diagnostics in checkpoint")
+            if logged:
+                if state["engine_revision"]<14 or not np.array_equal(data["primary_columns"],PRIMARY_COLUMNS):
+                    raise ValueError("Unsupported primary diagnostic schema")
+                state["primary_log"]=data["primary_log"]
+                check_primary(state["primary_log"],state["records"],project)
             for key,shape in (("lateral",(LATBINS,)),("spectra",(3,EBINS))):
                 if key in state and state[key].shape!=shape:raise ValueError("Invalid checkpoint profile shape")
             for key in ("records","hist","tracks","lateral","spectra"):

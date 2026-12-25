@@ -46,6 +46,44 @@ class NativeDesktopTests(unittest.TestCase):
         w.language_combo.setCurrentIndex(0)
         self.assertIn("开始计算",w.start_button.text())
 
+    def test_primary_log_switch_survives_language_and_project_round_trip(self):
+        w=self.window
+        self.assertFalse(w.primary_diagnostics.isChecked())
+        self.assertNotIn("primary_diagnostics",w.collect(True)["run"])
+        w.primary_diagnostics.setChecked(True)
+        w.language_combo.setCurrentIndex(1)
+        p=w.collect(True)
+        self.assertTrue(p["run"]["primary_diagnostics"])
+        w.fill_project(DEFAULT)
+        self.assertFalse(w.primary_diagnostics.isChecked())
+        w.fill_project(p)
+        self.assertTrue(w.primary_diagnostics.isChecked())
+
+    def test_research_controls_and_extended_elements_round_trip(self):
+        w=self.window
+        p=copy.deepcopy(DEFAULT)
+        p['physics'].update(stopping='solid-fit',transport='condensed-bohr',flight='stratified')
+        w.fill_project(p)
+        w.language_combo.setCurrentIndex(1)
+        self.assertEqual(w.collect(check=True)['physics'],p['physics'])
+        w.ion_symbol.setCurrentText('Og')
+        self.assertEqual(w.collect(check=True)['ion']['z'],118)
+        w.species.cellWidget(0,0).setCurrentText('Np')
+        self.assertEqual(w.collect(check=True)['layers'][0]['species'][0]['z'],93)
+        self.assertIn('Placeholder',w.species.item(0,5).toolTip())
+
+    def test_new_pair_models_survive_language_changes(self):
+        w=self.window
+        for model in ('solid-merge','solid-dpass','solid-calibrated','solid-adaptive'):
+            p=copy.deepcopy(DEFAULT)
+            nuc='adaptive' if model=='solid-adaptive' else 'nlh'
+            p['physics'].update(stopping=model,scattering=nuc,transport='condensed-bohr',flight='stratified',
+                                refine_stopping=model=='solid-adaptive')
+            w.fill_project(p)
+            for lang in (1,0):
+                w.language_combo.setCurrentIndex(lang)
+                self.assertEqual(w.collect(check=True)['physics'],p['physics'])
+
     def test_layers_units_and_species_edit_survive_selection(self):
         w=self.window;w.add_layer();self.assertEqual(w.layers.rowCount(),2)
         w.species.item(0,5).setText("30")
@@ -113,11 +151,10 @@ class NativeDesktopTests(unittest.TestCase):
         self.assertEqual(float(w.species.item(0,5).text()),32)
         w.add_species()
         self.assertEqual(w.species.cellWidget(2,0).currentText(),'He')
-        self.assertEqual(w.species.item(2,5).text(),'')
-        self.assertEqual(w.species.item(2,7).text(),'')
-        self.assertIn('待填写',w.species.item(2,7).toolTip())
-        self.assertIsNone(w.collect()['layers'][0]['species'][2]['surface_ev'])
-        with self.assertRaisesRegex(ValueError,'He.*displacement_ev'):w.collect(check=True)
+        self.assertEqual(float(w.species.item(2,5).text()),25)
+        self.assertEqual(float(w.species.item(2,7).text()),2)
+        self.assertIn('占位假设',w.species.item(2,7).toolTip())
+        self.assertEqual(w.collect()['layers'][0]['species'][2]['surface_ev'],2)
         w.species.item(2,5).setText('10');w.species.item(2,7).setText('1')
         w.collect(check=True)
 

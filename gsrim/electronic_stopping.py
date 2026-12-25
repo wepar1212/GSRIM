@@ -6,9 +6,10 @@ Models (selected per projectile/target, never silent fallback):
 - lindhard_scharff: S_e = k_ls * sqrt(E) for v << v_Fermi-like regime.
   Derived from LS (1961) with documented constants; valid roughly below
   ~25 keV/u where electronic stopping is still near velocity-proportional.
-- bethe: non-relativistic Bethe electronic stopping with mean excitation
-  energy I. Valid when the projectile is fully stripped-ish and E is high.
-- blend: smooth LS→Bethe crossover used for intermediate energies.
+- bethe: relativistic Bethe electronic stopping with mean excitation energy
+  I. The transport extension is restricted to H/He; heavy-ion effective
+  charges and material-dependent shell/Barkas/Bloch corrections are absent.
+- the legacy BV interpolation remains a separate analytic approximation.
 
 No proprietary SRIM table is embedded. Users may attach
 ElectronicStoppingTable for experimental/theoretical data they provide.
@@ -59,11 +60,23 @@ def lindhard_scharff_coefficient(z1, z2, mass_u, number_density_a3):
 
 
 def bethe_stopping(z1, mass_u, energy_ev, number_density_a3, z2_mean, i_mean_ev,
-                   shell_correction=0.0):
-    """Non-relativistic Bethe S_e in eV/A for a compound (effective Z2, I).
+                   shell_correction=0.0, *, density_effect=0.0,
+                   effective_charge=None, finite_projectile_mass=False):
+    """Unrestricted Bethe stopping in eV/A, with relativistic kinematics.
 
-    energy_ev may be array-like. Relativistic corrections are omitted; the
-    function is intended for roughly 50 keV/u to a few MeV/u research use.
+    Uses 4*pi*e^4*n_e*z_eff^2/(m_e*c^2*beta^2) times
+    [0.5*ln(2*m_e*c^2*beta^2*gamma^2*Tmax/I^2)-beta^2-C/Z-delta/2].
+    ``shell_correction`` denotes C/Z, not 2C/Z. Corrections default to zero;
+    this is not the full PSTAR/ASTAR evaluation. ``effective_charge`` is an
+    explicitly supplied stopping charge, not a computed charge-state model.
+
+    The default infinite-projectile-mass approximation retains exact z^2
+    scaling at equal speed for callers of this existing helper. Production
+    light-ion extension explicitly enables finite projectile mass in Tmax.
+    Nonpositive brackets are returned as zero: this exposes the invalid
+    low-energy domain and must not be used as a complete slowing-down model.
+    Reference: Geant4 Physics Reference Manual, charged hadron incident,
+    equations for Tmax and unrestricted (Tup=Tmax) Bethe energy loss.
     """
     validate_z(z1)
     if not math.isfinite(mass_u) or mass_u <= 0:
@@ -72,28 +85,68 @@ def bethe_stopping(z1, mass_u, energy_ev, number_density_a3, z2_mean, i_mean_ev,
         raise ValueError("mean excitation energy must be positive")
     if not math.isfinite(z2_mean) or z2_mean <= 0:
         raise ValueError("mean target Z must be positive")
+    if not math.isfinite(number_density_a3) or number_density_a3 < 0:
+        raise ValueError("number density must be finite and nonnegative")
+    charge = float(z1 if effective_charge is None else effective_charge)
+    if not math.isfinite(charge) or not 0 <= charge <= z1:
+        raise ValueError("effective stopping charge must lie between zero and nuclear Z")
+    if type(finite_projectile_mass) is not bool:
+        raise ValueError("finite_projectile_mass must be boolean")
+    if (not math.isfinite(shell_correction) or shell_correction < 0
+        or not math.isfinite(density_effect) or density_effect < 0):
+        raise ValueError("shell and density corrections must be finite and nonnegative")
     e = np.asarray(energy_ev, dtype=float)
     if np.any(~np.isfinite(e)) or np.any(e <= 0):
         raise ValueError("energy must be positive and finite")
-    # beta^2 = 2E/(m c^2) for non-rel projectile of mass mass_u * mp
-    m_c2 = mass_u * 931.49410242e6  # atomic mass unit, not proton mass
-    beta2 = np.clip(2.0 * e / m_c2, 1e-30, 0.7)
-    # K = 4 pi e^4 me c^2 in practical units:
-    # Se = n * 2*pi*e^4 * Z2 / (me v^2) * [ln(2 me v^2/I) - ...]
-    # Using: Se = 0.307075e6 eV^2 * n_A * z^2 * (Z/A_eff) ... keep explicit SI-ish form.
-    # dE/dx = (4*pi*z1^2*e^4*n*Z2)/(me*v^2) * L
-    # Convert with e^2=COULOMB eV A, me in eV/c^2.
+    m_c2 = mass_u * 931.49410242e6
+    ratio = e / m_c2
+    gamma = 1.0 + ratio
+    # Algebraically 1-1/gamma^2, without cancellation for low speeds or
+    # the old artificial beta^2=0.7 cap. Products stay finite at large ratio.
+    beta2 = (ratio / gamma) * (1.0 + 1.0 / gamma)
     me_c2 = M_ELECTRON_C2_EV
-    v2_over_c2 = beta2
-    # 4 pi e^4 n Z2 / (me v^2) in eV/A:
-    # e^4 = (e^2)^2 ; n in 1/A^3 ; me v^2 = me_c2 * beta2
+    log_w = math.log(2.0 * me_c2) + np.log(beta2) + 2.0 * np.log(gamma)
+    mass_ratio = me_c2 / m_c2
+    log_tmax = log_w
+    if finite_projectile_mass:
+        log_tmax = log_w - np.log1p(2.0 * gamma * mass_ratio + mass_ratio**2)
+    bracket = (0.5 * (log_w + log_tmax) - math.log(i_mean_ev)
+               - beta2 - shell_correction - 0.5 * density_effect)
     prefactor = (
-        4.0 * math.pi * (COULOMB_EV_ANGSTROM ** 2) * number_density_a3 * z2_mean * z1**2
-        / (me_c2 * v2_over_c2)
+        4.0 * math.pi * COULOMB_EV_ANGSTROM**2 * number_density_a3 * z2_mean * charge**2
+        / (me_c2 * beta2)
     )
-    argument = np.maximum(2.0 * me_c2 * v2_over_c2 / i_mean_ev, 1e-300)
-    stopping = prefactor * (np.log(argument) - beta2 - shell_correction)
-    return np.maximum(stopping, 0.0)
+    return prefactor * np.maximum(bracket, 0.0)
+
+
+def light_ion_bethe_extension(energy_ev, baseline, z1, mass_u,
+                              number_density_a3, z2_mean, i_mean_ev):
+    """Extend the existing BV baseline to Bethe for H/He at high energy.
+
+    Fixed engineering transition: 2--5 MeV/u, C1 smoothstep in log E/u,
+    geometric stopping blend. This is not a universal physical threshold or
+    an empirical fit. Below 2 MeV/u the baseline is bitwise unchanged. Heavy
+    ions must retain another model until a validated effective-charge model
+    is supplied. This function never applies bare-Z Bethe to heavy ions.
+    """
+    if z1 not in (1, 2):
+        raise ValueError('The Bethe transport extension is restricted to H and He')
+    e = np.asarray(energy_ev, dtype=float)
+    base = np.asarray(baseline, dtype=float)
+    if e.shape != base.shape or np.any(~np.isfinite(base)) or np.any(base <= 0):
+        raise ValueError('Positive finite baseline stopping must match the energy array')
+    high = bethe_stopping(z1, mass_u, e, number_density_a3, z2_mean, i_mean_ev,
+                         finite_projectile_mass=True)
+    per_u = e / mass_u
+    t = np.clip(np.log(per_u / 2.0e6) / math.log(5.0 / 2.0), 0.0, 1.0)
+    weight = t * t * (3.0 - 2.0 * t)
+    active = weight > 0
+    if np.any(high[active] <= 0) or np.any(~np.isfinite(high[active])):
+        raise ValueError('Bethe bracket is not positive in the active high-energy domain')
+    result = np.array(base, copy=True)
+    result[active] = np.exp((1.0 - weight[active]) * np.log(base[active])
+                            + weight[active] * np.log(high[active]))
+    return result, weight
 
 
 def mean_excitation_energy(species_z, fractions):

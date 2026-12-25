@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from gsrim import gpu_environment
+from gsrim import ENGINE_REVISION, gpu_environment
 from gsrim.portable import configure_storage
 from gsrim.scatter_table import _cache_path
 
@@ -31,5 +31,5 @@ class PortableTests(unittest.TestCase):
             # Windows runners may return an 8.3 alias from tempfile, while
             # configure_storage deliberately resolves the executable's path.
             self.assertEqual(result, Path(folder).resolve() / 'results')
-            self.assertEqual(Path(os.environ['GSRIM_RESULTS_DIR']), result / 'revision-4')
+            self.assertEqual(Path(os.environ['GSRIM_RESULTS_DIR']), result / f'revision-{ENGINE_REVISION}')
             self.assertEqual(_cache_path(4, 4, (1, 2), (1, 2), 8).parent, result / 'tables')

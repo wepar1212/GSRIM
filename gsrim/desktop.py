@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from .compounds import COMPOUNDS, ELEMENTS, layer_from_compound, species_from_element
 from .element_defaults import binding_defaults, binding_hint
 from .native_plot import ScientificPlot
+from .plot_style import PALETTE
 from .output import PLOT_NAMES, export_bundle, fmt, plot_from_snapshot, reference_plots
 from .project import DEFAULT, validate
 from .simulation import AUTOSAVE_PATH, ENGINE_REVISION, ROOT, Simulation
@@ -111,8 +112,8 @@ class MainWindow(QMainWindow):
         self.resize(1460,970)
         self.setMinimumSize(1120,790)
         self.setStyleSheet(STYLE)
-        icon=QPixmap(48,48);icon.fill(QColor("#163d89"))
-        painter=QPainter(icon);painter.setPen(Qt.GlobalColor.white);painter.setFont(QFont("Georgia",20,QFont.Weight.Bold))
+        icon=QPixmap(48,48);icon.fill(QColor(PALETTE[0]))
+        painter=QPainter(icon);painter.setPen(Qt.GlobalColor.white);painter.setFont(QFont("Arial",20,QFont.Weight.Bold))
         painter.drawText(icon.rect(),Qt.AlignmentFlag.AlignCenter,"G");painter.end();self.setWindowIcon(QIcon(icon))
         self.build_ui()
         self.fill_project(self.project)
@@ -239,10 +240,38 @@ class MainWindow(QMainWindow):
             row,col=divmod(i,3);widget=self.edit(value);self.run_fields[key]=widget
             form.addWidget(self.label(zh,en),row*2,col);form.addWidget(widget,row*2+1,col)
         self.stopping=self.combo([("iaea","自动数据表（NIST / IAEA）","Automatic tables (NIST / IAEA)"),
+            ("solid-friction","低速摩擦与成分迁移（试验）","Low-speed friction transfer"),
+            ("solid-local","低能局部约束（试验）","Local low-energy constraints"),
+            ("solid-response","低速与化合物修正（试验）","Low speed and compound response"),
+            ("solid-adaptive","按离子与能量自适应（试验）","Adaptive ion and energy model"),
+            ("solid-fit","固体阻止拟合（试验）","Solid stopping fit (experimental)"),
+            ("solid-merge","低能补表 + 固体拟合（试验）","Low-energy tables + solid fit"),
+            ("solid-dpass","低能补表 + DPASS（试验）","Low-energy tables + DPASS"),
+            ("solid-calibrated","校正 DPASS（试验）","Calibrated DPASS (experimental)"),
+            ("quality-aware","按证据选源（试验）","Evidence-guided selection (experimental)"),
             ("biersack-varelas","BV 解析模型","BV analytic model"),("lindhard-scharff","LS 低能模型","LS low-energy model")])
-        self.scattering=self.combo([("table","ZBL 散射表","ZBL lookup table"),("quadrature","ZBL 数值求积","ZBL quadrature")])
+        self.scattering=self.combo([("table","ZBL 散射表","ZBL lookup table"),("quadrature","ZBL 数值求积","ZBL quadrature"),
+            ("nlh","NLH 元素对势（试验）","NLH pair potentials"),
+            ("adaptive","按元素对与势能自适应（试验）","Adaptive pair and potential")])
         form.addWidget(self.label("电子阻止", "Electronic stopping"),4,1);form.addWidget(self.stopping,5,1)
         form.addWidget(self.label("核散射", "Nuclear scattering"),4,2);form.addWidget(self.scattering,5,2)
+        self.transport=self.combo([("detailed","逐碰撞","Discrete"),
+            ("condensed","小角多重散射","Multiple scattering"),
+            ("bohr","电子能损涨落","Energy straggling"),
+            ("optical","重离子碰撞概率积分（试验）","Integrated heavy-ion collision rate"),
+            ("screened","重离子远程散射（试验）","Screened heavy-ion tail"),
+            ("condensed-bohr","多重散射与能损涨落","Scattering and straggling")])
+        form.addWidget(self.label("主离子输运（试验）", "Primary transport (experimental)"),6,0)
+        form.addWidget(self.transport,6,1,1,2)
+        self.flight=self.combo([("poisson","指数分布","Exponential"),
+            ("stratified","分层抽样（试验）","Stratified (experimental)")])
+        form.addWidget(self.label("固体碰撞间距", "Solid collision spacing"),7,0)
+        form.addWidget(self.flight,7,1)
+        self.refine_stopping=self.bind(QCheckBox(),"加密阻止网格","Refine stopping grid")
+        form.addWidget(self.refine_stopping,7,2)
+        self.primary_diagnostics=self.bind(QCheckBox(),"记录主离子出射与最大碰撞（随逐离子记录导出）",
+                                             "Log primary exits and peak transfers for per-ion export")
+        form.addWidget(self.primary_diagnostics,8,0,1,3)
         lower.addWidget(self.run_group,3)
         self.export_group=self.group("输出文件", "OUTPUT FILES");out=QGridLayout(self.export_group)
         self.output_checks={}
@@ -275,6 +304,7 @@ class MainWindow(QMainWindow):
         self.show_targets=self.bind(QCheckBox(),"显示靶原子分布","Show target distributions")
         self.show_targets.toggled.connect(self.refresh_result);bar.addWidget(self.show_targets);bar.addStretch()
         self.plot_save_button=self.button("保存图表", "Save chart",self.save_plot);bar.addWidget(self.plot_save_button)
+        self.plot_copy_button=self.button("复制高清图", "Copy figure",self.copy_plot);bar.addWidget(self.plot_copy_button)
         self.export_button=self.button("导出结果文件夹", "Export result folder",self.export_result);bar.addWidget(self.export_button)
         layout.addLayout(bar)
         self.result_caption=QLabel();self.result_caption.setWordWrap(True);layout.addWidget(self.result_caption)
@@ -355,6 +385,10 @@ class MainWindow(QMainWindow):
         for key,widget in self.run_fields.items():widget.setText(str(p["run"][key]))
         for combo,value in [(self.mode,p["run"]["mode"]),(self.stopping,p["physics"]["stopping"]),(self.scattering,p["physics"].get("scattering","table"))]:
             combo.setCurrentIndex(max(0,combo.findData(value)))
+        self.transport.setCurrentIndex(max(0,self.transport.findData(p["physics"].get("transport","detailed"))))
+        self.flight.setCurrentIndex(max(0,self.flight.findData(p["physics"].get("flight","poisson"))))
+        self.refine_stopping.setChecked(p["physics"].get("refine_stopping",False))
+        self.primary_diagnostics.setChecked(p["run"].get("primary_diagnostics",False))
         self.layers.blockSignals(True);self.layers.setRowCount(len(p["layers"]))
         for row,layer in enumerate(p["layers"]):
             for col,key in [(0,"name"),(1,"thickness_a"),(3,"density_g_cm3")]:self.layers.setItem(row,col,QTableWidgetItem(str(layer[key])))
@@ -403,7 +437,15 @@ class MainWindow(QMainWindow):
         ints={"ions","seed","batch_size","bins","max_events"}
         for key,widget in self.run_fields.items():p["run"][key]=int(widget.text()) if key in ints else float(widget.text())
         p["run"].update(mode=self.mode.currentData(),damage="creation")
+        if self.primary_diagnostics.isChecked() or "primary_diagnostics" in p["run"]:
+            p["run"]["primary_diagnostics"]=self.primary_diagnostics.isChecked()
         p["physics"].update(stopping=self.stopping.currentData(),scattering=self.scattering.currentData(),validated=False)
+        if self.transport.currentData() != "detailed" or "transport" in p["physics"]:
+            p["physics"]["transport"]=self.transport.currentData()
+        if self.refine_stopping.isChecked() or "refine_stopping" in p["physics"]:
+            p["physics"]["refine_stopping"]=self.refine_stopping.isChecked()
+        if self.flight.currentData() != "poisson" or "flight" in p["physics"]:
+            p["physics"]["flight"]=self.flight.currentData()
         return validate(p)[0] if check else p
 
     def ion_changed(self,text):
@@ -625,6 +667,7 @@ class MainWindow(QMainWindow):
         self.quick_pause.setEnabled(self.pause_button.isEnabled());self.quick_resume.setEnabled(self.resume_button.isEnabled());self.quick_stop.setEnabled(self.cancel_button.isEnabled())
         self.export_button.setEnabled(bool(n) and not state.get("diagnostic_only") and self.source.currentData()=="current")
         self.plot_save_button.setEnabled(self.chart.data is not None)
+        self.plot_copy_button.setEnabled(self.chart.data is not None)
         if self._close_pending and not busy:self.close()
 
     def refresh_result(self,*args):
@@ -643,7 +686,6 @@ class MainWindow(QMainWindow):
             tracks=self.state.get("tracks",[]) if mode=="tracks" else None
             if mode=="tracks":
                 data.xlabel=self.tr("靶材深度 (Å)", "Target depth (Å)");data.ylabel=self.tr("横向位置 X (Å)", "Lateral position X (Å)")
-                data.notes=[self.tr("最多 48 条入射轨迹；不含完整反冲轨迹", "Up to 48 incident tracks; not full recoil trajectories")]
             self.chart.set_data(data,tracks,self.language)
             p=self.state["project"];ion=p["ion"]
             self.result_caption.setText(f"{p['name']}  |  {ion['symbol']} · {ion['energy_kev']:g} keV · {ion['angle_deg']:g}°  |  "+
@@ -655,12 +697,13 @@ class MainWindow(QMainWindow):
         self.show_targets.setEnabled(mode=="range")
         if data is not None and mode=="range" and not self.show_targets.isChecked():
             data.series=data.series[:1]
-            data.title=self.tr("离子分布", "ION RANGES")
+            data.title=self.tr("离子分布", "Implanted ion distribution")
             if self.source.currentData()=="reference":data.title+=self.tr(" · 参考数据", " · Reference")
             self.chart.update()
         self.render_table(data);self.render_dose()
         self.export_button.setEnabled(bool(self.state and self.state.get("completed")) and not (self.state or {}).get("diagnostic_only") and self.source.currentData()=="current")
         self.plot_save_button.setEnabled(data is not None)
+        self.plot_copy_button.setEnabled(data is not None)
 
     def render_table(self,data):
         if data is None:self.data_table.setRowCount(0);self.data_table.setColumnCount(0);return
@@ -707,12 +750,20 @@ class MainWindow(QMainWindow):
 
     def save_plot(self):
         if self.chart.data is None:return
-        file=self.dialog(self.tr("保存科学图表", "Save scientific chart"),True,"PNG (*.png);;Bitmap (*.bmp)")
+        file=self.dialog(self.tr("保存科学图表", "Save scientific chart"),True,
+            "SVG vector (*.svg);;PDF vector (*.pdf);;PNG 300 DPI (*.png);;Bitmap (*.bmp)")
         if file:
-            if not Path(file).suffix:file+=".png"
+            if not Path(file).suffix:file+=".svg"
             try:
-                if not self.chart.image().save(file):raise OSError(file)
+                self.chart.save(file)
             except Exception as exc:self.error("无法保存图表", "Cannot save chart",exc)
+
+    def copy_plot(self):
+        if self.chart.data is None:return
+        try:
+            QApplication.clipboard().setImage(self.chart.image(2400,1700,300))
+            self.log("高清图表已复制（2400 × 1700，300 DPI）", "Figure copied (2400 × 1700, 300 DPI)")
+        except Exception as exc:self.error("无法复制图表", "Cannot copy figure",exc)
 
     def export_result(self):
         if not self.state or self.state.get("diagnostic_only"):return
@@ -725,9 +776,11 @@ class MainWindow(QMainWindow):
                 with self.simulation.lock:
                     state=self.simulation.snapshot()
                     records=np.concatenate(self.simulation.records) if self.simulation.records and "ION_HISTORY.txt" in selected else None
-            else:state=self.state;records=None
-            path=export_bundle(state,folder,records,selected)
-            self.chart.image().save(str(path/"plot.png"))
+                    primary=self.simulation.primary_records() if records is not None else None
+            else:state=self.state;records=None;primary=None
+            path=export_bundle(state,folder,records,selected,primary=primary)
+            self.chart.save(path/"plot.png")
+            self.chart.save(path/"plot.svg")
             self.log("结果已导出："+str(path),"Results exported: "+str(path))
             QMessageBox.information(self,self.tr("导出完成", "Export complete"),str(path))
         except Exception as exc:self.error("无法导出结果", "Cannot export results",exc)
